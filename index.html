@@ -1,15 +1,62 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><title>Gemi GPT 网页练习</title>
-<style>body{font-family:sans-serif;text-align:center;margin-top:60px;background:#fffbe6}
-h1{color:#b8860b}button{font-size:18px;padding:8px 20px;border-radius:20px;border:0;background:#ffd93d;cursor:pointer}</style>
-</head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>奶蛙大笑</title>
+<style>
+body{font-family:sans-serif;text-align:center;margin:0;padding:24px 12px;background:linear-gradient(180deg,#f4f4f2,#e9e9e6);color:#333}
+#frog{cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none}
+#frog .mouth-open,#frog .eye-closed,#frog .ha{opacity:0;transition:opacity .12s}
+#frog.laughing{animation:shake .18s infinite alternate ease-in-out;transform-origin:50% 90%}
+#frog.laughing .mouth-open,#frog.laughing .eye-closed{opacity:1}
+#frog.laughing .mouth-small,#frog.laughing .eye-open{opacity:0}
+#frog.laughing .belly{animation:jiggle .22s infinite alternate ease-in-out;transform-origin:150px 215px}
+#frog.laughing .head{animation:tilt .3s infinite alternate ease-in-out;transform-origin:150px 105px}
+#frog.laughing .ha{opacity:1;animation:pop .5s infinite alternate ease-in-out}
+@keyframes shake{from{transform:rotate(-2.2deg)}to{transform:rotate(2.2deg) translateY(-5px)}}
+@keyframes jiggle{from{transform:scale(1,1)}to{transform:scale(1.05,.94)}}
+@keyframes tilt{from{transform:rotate(-4deg)}to{transform:rotate(5deg) translateY(-3px)}}
+@keyframes pop{from{transform:translateY(4px) scale(.92)}to{transform:translateY(-4px) scale(1.08)}}
+</style></head>
 <body>
-<h1>奶蛙坐镇，开始学习</h1>
-<p id="msg">这是我的第一个网页练习。</p>
-<button onclick="laugh()">点我大笑</button>
+<svg id="frog" viewBox="0 0 300 340" width="260" height="295" role="button" aria-label="点奶蛙身体大笑">
+  <ellipse cx="150" cy="322" rx="82" ry="10" fill="#000" opacity="0.10"/>
+  <text class="ha" x="228" y="62" font-size="26" font-weight="700" fill="#b8860b">哈!</text>
+  <text class="ha" x="34" y="92" font-size="20" font-weight="700" fill="#b8860b">哈</text>
+  <ellipse cx="102" cy="312" rx="34" ry="11" fill="#8a7a4a"/>
+  <ellipse cx="202" cy="312" rx="34" ry="11" fill="#8a7a4a"/>
+  <path d="M105 250 q-8 48 -4 58 l34 0 q2 -34 8 -52 z" fill="#f2c230"/>
+  <path d="M195 250 q8 48 4 58 l-34 0 q-2 -34 -8 -52 z" fill="#f2c230"/>
+  <path d="M150 34 C196 34 214 84 222 138 C232 205 226 272 150 272 C74 272 68 205 78 138 C86 84 104 34 150 34 Z" fill="#f7c948"/>
+  <ellipse class="belly" cx="150" cy="196" rx="58" ry="66" fill="#f7ecd2"/>
+  <path d="M84 150 q-16 52 22 76 l14 -16 q-28 -20 -20 -58 z" fill="#f2c230"/>
+  <path d="M216 150 q16 52 -22 76 l-14 -16 q28 -20 20 -58 z" fill="#f2c230"/>
+  <ellipse cx="112" cy="222" rx="15" ry="11" fill="#7d7256" transform="rotate(-18 112 222)"/>
+  <ellipse cx="188" cy="222" rx="15" ry="11" fill="#7d7256" transform="rotate(18 188 222)"/>
+  <g class="head">
+    <g class="eye-open">
+      <circle cx="126" cy="82" r="13" fill="#b9d98a"/><circle cx="126" cy="82" r="6.5" fill="#1c1c1c"/>
+      <circle cx="176" cy="82" r="13" fill="#b9d98a"/><circle cx="176" cy="82" r="6.5" fill="#1c1c1c"/>
+    </g>
+    <g class="eye-closed" stroke="#5b4a00" stroke-width="4" fill="none" stroke-linecap="round">
+      <path d="M112 84 q14 -12 28 0"/><path d="M162 84 q14 -12 28 0"/>
+    </g>
+    <path class="mouth-small" d="M138 108 q12 5 24 0" stroke="#5b4a00" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <g class="mouth-open">
+      <path d="M116 100 Q150 96 184 100 Q182 146 150 150 Q118 146 116 100 Z" fill="#5e1f1f"/>
+      <path d="M120 102 Q150 99 180 102 L178 114 Q150 109 122 114 Z" fill="#fff"/>
+      <ellipse cx="150" cy="140" rx="17" ry="7" fill="#c65b5b"/>
+    </g>
+  </g>
+</svg>
+<p id="tip">点奶蛙的身体试试</p>
 <script>
-let n=0;
-function laugh(){n++;document.getElementById('msg').textContent='哈哈哈 × '+n;}
+let n=0,timer=null;
+const frog=document.getElementById('frog'),tip=document.getElementById('tip');
+frog.addEventListener('click',function(){
+  n++;frog.classList.remove('laughing');void frog.getBoundingClientRect();
+  frog.classList.add('laughing');tip.textContent='哈哈哈哈哈!';
+  clearTimeout(timer);
+  timer=setTimeout(function(){frog.classList.remove('laughing');tip.textContent='已经大笑 '+n+' 次了';},2800);
+});
 </script>
 </body></html>
