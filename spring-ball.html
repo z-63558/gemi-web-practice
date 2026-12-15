@@ -1,117 +1,362 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>弹簧小球：拖开松手弹回去</title>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>弹簧小球</title>
 <style>
-  body { font-family: system-ui, sans-serif; margin: 2rem; text-align: center; }
-  #stage { position: relative; height: 320px; border: 1px solid #ccc; border-radius: 12px;
-           overflow: hidden; touch-action: none; background: #fafafa; }
-  #home { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px;
-          border-radius: 50%; background: #bbb; }
-  #ball { position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px;
-          border-radius: 50%; cursor: grab; will-change: transform;
-          background: radial-gradient(circle at 32% 28%, #ffe9a8, #f5b301 62%, #d18d00);
-          box-shadow: 0 14px 24px rgba(0,0,0,.18); }
-  #ball:active { cursor: grabbing; }
-  label { display: inline-block; margin: 1rem .8rem 0; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    overscroll-behavior: none;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #e8eef4; color: #22303c;
+    position: fixed; left: 0; right: 0; top: 0; bottom: 0;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none; user-select: none;
+    touch-action: none;
+  }
+  @media (prefers-color-scheme: dark) {
+    body { background: #141a21; color: #e6edf3; }
+    #panel { background: rgba(28,36,45,.92) !important; box-shadow: 0 -6px 24px rgba(0,0,0,.45) !important; }
+    #hint { color: #9fb0bf !important; }
+    #status { color: #7e93a6 !important; }
+  }
+  #stage {
+    position: absolute; left: 0; right: 0; top: 0; bottom: 118px;
+    touch-action: none; cursor: grab;
+  }
+  #stage.grabbing { cursor: grabbing; }
+  #cv { display: block; width: 100%; height: 100%; touch-action: none; }
+  #hint {
+    position: absolute; top: 18px; left: 0; right: 0; text-align: center;
+    font-size: 15px; color: #5b6f80; pointer-events: none; padding: 0 16px;
+  }
+  #status {
+    position: absolute; top: 44px; left: 0; right: 0; text-align: center;
+    font-size: 12px; color: #8aa0b2; pointer-events: none; min-height: 16px;
+  }
+  #panel {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    background: rgba(255,255,255,.94);
+    box-shadow: 0 -6px 24px rgba(34,48,60,.12);
+    padding: 10px 20px calc(12px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    touch-action: auto;
+  }
+  .row { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+  .row label { width: 44px; font-size: 15px; flex: none; }
+  .row output { width: 34px; text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; flex: none; }
+  input[type="range"] {
+    flex: 1; height: 44px; margin: 0; accent-color: #f0643c;
+    touch-action: pan-x;
+  }
 </style>
 </head>
 <body>
-<h1>弹簧小球</h1>
-<p>把小球拖开再松手：它会像弹簧一样弹回中心，冲过头再回来，速度越快压得越扁。
-方向键也能推它。</p>
-<div id="stage"><div id="home"></div><div id="ball" tabindex="0" aria-label="可拖动的弹簧小球"></div></div>
-<label>硬度 <input id="stiffness" type="range" min="20" max="300" value="90"></label>
-<label>阻尼 <input id="damping" type="range" min="1" max="40" value="7"></label>
+<div id="stage">
+  <canvas id="cv"></canvas>
+  <div id="hint">按住小球往任意方向拖，松手弹回来</div>
+  <div id="status">待拖动</div>
+</div>
+
+<div id="panel">
+  <div class="row">
+    <label for="stiff">硬度</label>
+    <input id="stiff" type="range" min="20" max="320" step="1" value="130" />
+    <output id="stiffVal">130</output>
+  </div>
+  <div class="row">
+    <label for="damp">阻尼</label>
+    <input id="damp" type="range" min="1" max="40" step="1" value="9" />
+    <output id="dampVal">9</output>
+  </div>
+</div>
 
 <script>
-"use strict";
-// ---- 纯物理部分（不碰页面，方便单独测试）----
-// 弹簧-阻尼模型：加速度 = -硬度*位移 - 阻尼*速度
-// 位移越大拉力越大（胡克定律）；速度越快阻力越大，所以会慢慢停下。
-function stepSpring(state, dt, stiffness, damping) {
-  // dt 钳制：一帧卡顿（比如切后台回来 dt=2 秒）不能让物理爆炸
-  dt = Math.min(dt, 1 / 30);
-  // 子步进：把一帧切成小步，硬度大时也稳定，不会越弹越离谱
-  const steps = Math.max(1, Math.ceil(dt / (1 / 240)));
-  const h = dt / steps;
-  for (let i = 0; i < steps; i++) {
-    // 半隐式欧拉：先更新速度，再用新速度更新位置，比显式欧拉稳得多
-    state.vx += (-stiffness * state.x - damping * state.vx) * h;
-    state.vy += (-stiffness * state.y - damping * state.vy) * h;
-    state.x += state.vx * h;
-    state.y += state.vy * h;
-  }
-  return state;
-}
-function isSettled(state) {
-  return Math.abs(state.x) < 0.1 && Math.abs(state.y) < 0.1 &&
-         Math.abs(state.vx) < 1 && Math.abs(state.vy) < 1;
-}
-if (typeof module !== "undefined") module.exports = { stepSpring, isSettled };
+(function () {
+  "use strict";
 
-// ---- 页面部分 ----
-if (typeof document !== "undefined") {
-  const ball = document.getElementById("ball");
-  const stage = document.getElementById("stage");
-  const stiffnessInput = document.getElementById("stiffness");
-  const dampingInput = document.getElementById("damping");
-  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const state = { x: 0, y: 0, vx: 0, vy: 0 };
-  let dragging = false, lastX = 0, lastY = 0, lastT = 0, raf = null;
+  var stage = document.getElementById("stage");
+  var cv = document.getElementById("cv");
+  var ctx = cv.getContext("2d");
+  var statusEl = document.getElementById("status");
+  var stiffEl = document.getElementById("stiff");
+  var dampEl = document.getElementById("damp");
+  var stiffVal = document.getElementById("stiffVal");
+  var dampVal = document.getElementById("dampVal");
 
-  function render() {
-    // 压扁感（squash）：速度越快，沿运动方向拉长、垂直方向压扁，体积感不变
-    const speed = Math.hypot(state.vx, state.vy);
-    const stretch = Math.min(speed / 1400, 0.28);
-    const angle = Math.atan2(state.vy, state.vx);
-    ball.style.transform =
-      `translate(${state.x}px, ${state.y}px) rotate(${angle}rad)` +
-      ` scale(${1 + stretch}, ${1 - stretch * 0.7}) rotate(${-angle}rad)`;
-  }
-  function frame(t) {
-    const dt = lastT ? (t - lastT) / 1000 : 1 / 60; // 用真实帧间隔，不假设 60fps
-    lastT = t;
-    if (!dragging) stepSpring(state, dt, +stiffnessInput.value, +dampingInput.value);
-    render();
-    if (dragging || !isSettled(state)) raf = requestAnimationFrame(frame);
-    else { state.x = state.y = state.vx = state.vy = 0; render(); raf = null; lastT = 0; }
-  }
-  function kick() { if (!raf) { lastT = 0; raf = requestAnimationFrame(frame); } }
+  var W = 0, H = 0, CX = 0, CY = 0, R = 90;
 
-  ball.addEventListener("pointerdown", (e) => {
-    dragging = true; lastX = e.clientX; lastY = e.clientY;
-    ball.setPointerCapture(e.pointerId); kick();
-  });
-  ball.addEventListener("pointermove", (e) => {
+  /* 拉伸向量 s：小球朝拖动方向伸出的量；v：弹簧速度 */
+  var sx = 0, sy = 0, vx = 0, vy = 0;
+  var dragging = false;
+  var startX = 0, startY = 0;       /* 按下位置 */
+  var lastX = 0, lastY = 0, lastT = 0;
+  var dragVX = 0, dragVY = 0;       /* 拖动速度，松手时带一点惯性 */
+  var lastTouchAt = 0;              /* 防止触摸后又触发一遍鼠标事件 */
+
+  function resize() {
+    var rect = stage.getBoundingClientRect();
+    W = Math.max(1, rect.width);
+    H = Math.max(1, rect.height);
+    var dpr = window.devicePixelRatio || 1;
+    if (dpr > 2) dpr = 2;
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    CX = W / 2;
+    CY = H / 2;
+    R = Math.min(W, H) * 0.21;
+    if (R < 62) R = 62;
+    if (R > 130) R = 130;
+  }
+
+  function setStatus(t) { statusEl.textContent = t; }
+
+  /* 软上限：拉得越远越费劲，但永远能再拉一点 */
+  function soften(x, y) {
+    var len = Math.sqrt(x * x + y * y);
+    var maxLen = Math.min(W, H) * 0.62;
+    if (len < 0.001) return [0, 0];
+    var soft = maxLen * (1 - 1 / (1 + len / maxLen));
+    var k = soft / len;
+    return [x * k * 1.55, y * k * 1.55];
+  }
+
+  function pointerDown(x, y) {
+    dragging = true;
+    startX = x - sx;
+    startY = y - sy;
+    lastX = x; lastY = y;
+    lastT = Date.now();
+    dragVX = 0; dragVY = 0;
+    vx = 0; vy = 0;
+    stage.className = "grabbing";
+    setStatus("按住了，往任意方向拖");
+  }
+
+  function pointerMove(x, y) {
     if (!dragging) return;
-    const dx = e.clientX - lastX, dy = e.clientY - lastY;
-    lastX = e.clientX; lastY = e.clientY;
-    const r = stage.getBoundingClientRect();
-    state.x = Math.max(-r.width / 2 + 42, Math.min(r.width / 2 - 42, state.x + dx));
-    state.y = Math.max(-r.height / 2 + 42, Math.min(r.height / 2 - 42, state.y + dy));
-    state.vx = dx * 60; state.vy = dy * 60; // 松手时带着拖动的速度甩出去
-  });
-  const release = () => {
+    var now = Date.now();
+    var dt = (now - lastT) / 1000;
+    if (dt > 0.001) {
+      var ivx = (x - lastX) / dt;
+      var ivy = (y - lastY) / dt;
+      dragVX = dragVX * 0.65 + ivx * 0.35;
+      dragVY = dragVY * 0.65 + ivy * 0.35;
+      lastX = x; lastY = y; lastT = now;
+    }
+    var s = soften(x - startX, y - startY);
+    sx = s[0]; sy = s[1];
+    setStatus("拖动中 · 拉伸 " + Math.round(Math.sqrt(sx * sx + sy * sy)) + "px");
+  }
+
+  function pointerUp() {
+    if (!dragging) return;
     dragging = false;
-    if (reduceMotion) { state.x = state.y = state.vx = state.vy = 0; render(); }
-    else kick();
-  };
-  ball.addEventListener("pointerup", release);
-  ball.addEventListener("pointercancel", release);
-  ball.addEventListener("keydown", (e) => {
-    const push = 260;
-    if (e.key === "ArrowLeft") state.vx -= push;
-    else if (e.key === "ArrowRight") state.vx += push;
-    else if (e.key === "ArrowUp") state.vy -= push;
-    else if (e.key === "ArrowDown") state.vy += push;
-    else return;
-    e.preventDefault(); kick();
+    stage.className = "";
+    /* 松手带一点拖动惯性，停住再松则几乎为零 */
+    vx = dragVX * 0.25;
+    vy = dragVY * 0.25;
+    if (vx > 900) vx = 900; if (vx < -900) vx = -900;
+    if (vy > 900) vy = 900; if (vy < -900) vy = -900;
+    setStatus("松手了，弹回来");
+  }
+
+  /* 兼容旧版微信内置浏览器：passive:false 才能 preventDefault 阻止页面滚动 */
+  function on(el, type, fn) {
+    try {
+      el.addEventListener(type, fn, { passive: false });
+    } catch (e) {
+      el.addEventListener(type, fn, false);
+    }
+  }
+
+  function touchPoint(e) {
+    var t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+    return t || null;
+  }
+
+  on(stage, "touchstart", function (e) {
+    if (e.preventDefault) e.preventDefault();
+    lastTouchAt = Date.now();
+    var t = touchPoint(e);
+    if (t) pointerDown(t.clientX, t.clientY);
   });
-  render();
-}
+  on(document, "touchmove", function (e) {
+    var target = e.target;
+    if (target && target.tagName === "INPUT") return; /* 滑杆照常拖 */
+    if (e.preventDefault) e.preventDefault();          /* 阻止滚动/下拉，拖动才不被抢走 */
+    if (!dragging) return;
+    lastTouchAt = Date.now();
+    var t = touchPoint(e);
+    if (t) pointerMove(t.clientX, t.clientY);
+  });
+  on(document, "touchend", function (e) {
+    if (e.target && e.target.tagName === "INPUT") return;
+    lastTouchAt = Date.now();
+    pointerUp();
+  });
+  on(document, "touchcancel", function () { pointerUp(); });
+
+  on(stage, "mousedown", function (e) {
+    if (Date.now() - lastTouchAt < 700) return;
+    if (e.preventDefault) e.preventDefault();
+    pointerDown(e.clientX, e.clientY);
+  });
+  on(document, "mousemove", function (e) {
+    if (!dragging) return;
+    if (Date.now() - lastTouchAt < 700) return;
+    pointerMove(e.clientX, e.clientY);
+  });
+  on(document, "mouseup", function () {
+    if (Date.now() - lastTouchAt < 700) return;
+    pointerUp();
+  });
+
+  /* 支持 Pointer Events 的浏览器也走同一套逻辑（与上面互斥防重复） */
+  if (window.PointerEvent) {
+    on(stage, "pointerdown", function (e) {
+      if (e.pointerType === "touch") return; /* 触摸已由 touch 事件处理 */
+      if (Date.now() - lastTouchAt < 700) return;
+      pointerDown(e.clientX, e.clientY);
+    });
+  }
+
+  on(document, "contextmenu", function (e) {
+    if (e.preventDefault) e.preventDefault();
+  });
+  on(document, "gesturestart", function (e) {
+    if (e.preventDefault) e.preventDefault();
+  });
+
+  function syncLabels() {
+    stiffVal.textContent = stiffEl.value;
+    dampVal.textContent = dampEl.value;
+  }
+  stiffEl.addEventListener("input", syncLabels, false);
+  dampEl.addEventListener("input", syncLabels, false);
+  syncLabels();
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+
+    var len = Math.sqrt(sx * sx + sy * sy);
+    var angle = len > 0.01 ? Math.atan2(sy, sx) : 0;
+
+    /* 单侧拉伸：反方向那条边固定不动，中心只朝拖动方向移一半，
+       沿拖动方向的半径增加一半拉伸量，垂直方向略微压扁。 */
+    var along = R + len / 2;
+    var across = R * (1 - 0.22 * (len / (len + R * 1.6)));
+    var ccx = CX + sx / 2;
+    var ccy = CY + sy / 2;
+
+    /* 地面影子 */
+    ctx.save();
+    ctx.translate(CX + sx * 0.18, CY + R + 26);
+    ctx.scale(1, 0.22);
+    ctx.beginPath();
+    ctx.arc(0, 0, across * 0.92, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(30,45,60,0.16)";
+    ctx.fill();
+    ctx.restore();
+
+    /* 固定中心的小圆点标记 */
+    ctx.beginPath();
+    ctx.arc(CX, CY, 3, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(90,115,135,0.45)";
+    ctx.fill();
+
+    /* 小球本体 */
+    ctx.save();
+    ctx.translate(ccx, ccy);
+    ctx.rotate(angle);
+    ctx.scale(along / R, across / R);
+    var g = ctx.createRadialGradient(-R * 0.38, -R * 0.42, R * 0.12, 0, 0, R * 1.15);
+    g.addColorStop(0, "#ffd9a8");
+    g.addColorStop(0.35, "#ff9a5c");
+    g.addColorStop(0.75, "#f0643c");
+    g.addColorStop(1, "#d94a28");
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, Math.PI * 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    /* 高光 */
+    ctx.save();
+    ctx.translate(-R * 0.36, -R * 0.44);
+    ctx.rotate(-0.5);
+    ctx.scale(1, 0.62);
+    ctx.beginPath();
+    ctx.arc(0, 0, R * 0.30, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255,255,255,0.55)";
+    ctx.fill();
+    ctx.restore();
+
+    /* 眼睛和嘴，跟着变形更能看出拉伸 */
+    ctx.fillStyle = "rgba(70,32,18,0.88)";
+    ctx.beginPath(); ctx.arc(-R * 0.30, -R * 0.06, R * 0.065, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(R * 0.30, -R * 0.06, R * 0.065, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, R * 0.10, R * 0.26, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.strokeStyle = "rgba(70,32,18,0.88)";
+    ctx.lineWidth = R * 0.05;
+    ctx.lineCap = "round";
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  var lastFrame = Date.now();
+  function frame() {
+    var now = Date.now();
+    var dt = (now - lastFrame) / 1000;
+    lastFrame = now;
+    if (dt > 0.05) dt = 0.05;
+    if (dt <= 0) dt = 0.016;
+
+    if (!dragging) {
+      var k = parseFloat(stiffEl.value) || 130;
+      var c = parseFloat(dampEl.value) || 9;
+      /* 分小步积分，硬度调大时也不会抖飞 */
+      var steps = 4;
+      var h = dt / steps;
+      for (var i = 0; i < steps; i++) {
+        vx += (-k * sx - c * vx) * h;
+        vy += (-k * sy - c * vy) * h;
+        sx += vx * h;
+        sy += vy * h;
+      }
+      if (Math.abs(sx) < 0.05 && Math.abs(sy) < 0.05 &&
+          Math.abs(vx) < 1.5 && Math.abs(vy) < 1.5) {
+        if (sx !== 0 || sy !== 0) setStatus("待拖动");
+        sx = 0; sy = 0; vx = 0; vy = 0;
+      }
+    }
+
+    draw();
+    schedule();
+  }
+
+  var raf = window.requestAnimationFrame || window.webkitRequestAnimationFrame;
+  function schedule() {
+    if (raf) raf.call(window, frame);
+    else setTimeout(frame, 16);
+  }
+
+  window.addEventListener("resize", resize, false);
+  window.addEventListener("orientationchange", function () {
+    setTimeout(resize, 60);
+  }, false);
+
+  resize();
+  draw();
+  schedule();
+})();
 </script>
 </body>
 </html>
