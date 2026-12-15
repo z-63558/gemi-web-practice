@@ -1,361 +1,87 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-<meta name="color-scheme" content="light dark" />
-<link rel="icon" href="data:," />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>弹簧小球</title>
 <style>
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body {
-    margin: 0; padding: 0; height: 100%; overflow: hidden;
-    overscroll-behavior: none;
-  }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
-    background: #e8eef4; color: #22303c;
-    position: fixed; left: 0; right: 0; top: 0; bottom: 0;
-    -webkit-touch-callout: none;
-    -webkit-user-select: none; user-select: none;
-    touch-action: none;
-  }
-  @media (prefers-color-scheme: dark) {
-    body { background: #141a21; color: #e6edf3; }
-    #panel { background: rgba(28,36,45,.92) !important; box-shadow: 0 -6px 24px rgba(0,0,0,.45) !important; }
-    #hint { color: #9fb0bf !important; }
-    #status { color: #7e93a6 !important; }
-  }
-  #stage {
-    position: absolute; left: 0; right: 0; top: 0; bottom: 118px;
-    touch-action: none; cursor: grab;
-  }
-  #stage.grabbing { cursor: grabbing; }
-  #cv { display: block; width: 100%; height: 100%; touch-action: none; }
-  #hint {
-    position: absolute; top: 18px; left: 0; right: 0; text-align: center;
-    font-size: 15px; color: #5b6f80; pointer-events: none; padding: 0 16px;
-  }
-  #status {
-    position: absolute; top: 44px; left: 0; right: 0; text-align: center;
-    font-size: 12px; color: #8aa0b2; pointer-events: none; min-height: 16px;
-  }
-  #panel {
-    position: absolute; left: 0; right: 0; bottom: 0;
-    background: rgba(255,255,255,.94);
-    box-shadow: 0 -6px 24px rgba(34,48,60,.12);
-    padding: 10px 20px calc(12px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
-    touch-action: auto;
-  }
-  .row { display: flex; align-items: center; gap: 12px; min-height: 44px; }
-  .row label { width: 44px; font-size: 15px; flex: none; }
-  .row output { width: 34px; text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; flex: none; }
-  input[type="range"] {
-    flex: 1; height: 44px; margin: 0; accent-color: #f0643c;
-    touch-action: pan-x;
-  }
+  body{font-family:system-ui,sans-serif;margin:16px;text-align:center;color:#333;-webkit-user-select:none;user-select:none}
+  #stage{position:relative;height:65vh;border:1px solid #ddd;border-radius:16px;overflow:hidden;background:linear-gradient(180deg,#fdfdfd,#f0f0f0);touch-action:none}
+  #shadow{position:absolute;left:50%;top:50%;width:110px;height:26px;margin:52px 0 0 -55px;border-radius:50%;background:radial-gradient(ellipse at center,rgba(0,0,0,.32),rgba(0,0,0,0) 70%);will-change:transform,opacity}
+  #ball{position:absolute;left:50%;top:50%;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;will-change:transform;
+    background:
+      radial-gradient(circle at 30% 24%,rgba(255,255,255,.95) 0%,rgba(255,255,255,.35) 18%,rgba(255,255,255,0) 42%),
+      radial-gradient(circle at 50% 42%,#ffe9a8 0%,#f7c948 45%,#f0a500 72%,#c47f00 100%);
+    box-shadow:inset -14px -18px 28px rgba(120,64,0,.45),inset 10px 12px 22px rgba(255,255,255,.55),0 18px 28px rgba(0,0,0,.18)}
+  label{display:inline-block;margin:16px 10px 0}
 </style>
 </head>
 <body>
-<div id="stage">
-  <canvas id="cv"></canvas>
-  <div id="hint">按住小球往任意方向拖，松手弹回来</div>
-  <div id="status">待拖动</div>
-</div>
-
-<div id="panel">
-  <div class="row">
-    <label for="stiff">硬度</label>
-    <input id="stiff" type="range" min="20" max="320" step="1" value="130" />
-    <output id="stiffVal">130</output>
-  </div>
-  <div class="row">
-    <label for="damp">阻尼</label>
-    <input id="damp" type="range" min="1" max="40" step="1" value="9" />
-    <output id="dampVal">9</output>
-  </div>
-</div>
-
+<p>按住任意位置拖动：小球只往拖的方向拉伸，松手弹回来</p>
+<div id="stage"><div id="shadow"></div><div id="ball"></div></div>
+<label>硬度 <input id="stiffness" type="range" min="20" max="300" value="90"></label>
+<label>阻尼 <input id="damping" type="range" min="1" max="40" value="7"></label>
 <script>
-(function () {
-  "use strict";
-
-  var stage = document.getElementById("stage");
-  var cv = document.getElementById("cv");
-  var ctx = cv.getContext("2d");
-  var statusEl = document.getElementById("status");
-  var stiffEl = document.getElementById("stiff");
-  var dampEl = document.getElementById("damp");
-  var stiffVal = document.getElementById("stiffVal");
-  var dampVal = document.getElementById("dampVal");
-
-  var W = 0, H = 0, CX = 0, CY = 0, R = 90;
-
-  /* 拉伸向量 s：小球朝拖动方向伸出的量；v：弹簧速度 */
-  var sx = 0, sy = 0, vx = 0, vy = 0;
-  var dragging = false;
-  var startX = 0, startY = 0;       /* 按下位置 */
-  var lastX = 0, lastY = 0, lastT = 0;
-  var dragVX = 0, dragVY = 0;       /* 拖动速度，松手时带一点惯性 */
-  var lastTouchAt = 0;              /* 防止触摸后又触发一遍鼠标事件 */
-
-  function resize() {
-    var rect = stage.getBoundingClientRect();
-    W = Math.max(1, rect.width);
-    H = Math.max(1, rect.height);
-    var dpr = window.devicePixelRatio || 1;
-    if (dpr > 2) dpr = 2;
-    cv.width = Math.round(W * dpr);
-    cv.height = Math.round(H * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    CX = W / 2;
-    CY = H / 2;
-    R = Math.min(W, H) * 0.21;
-    if (R < 62) R = 62;
-    if (R > 130) R = 130;
+(function(){
+"use strict";
+var ball=document.getElementById('ball'),shadow=document.getElementById('shadow'),stage=document.getElementById('stage');
+var stiffnessInput=document.getElementById('stiffness'),dampingInput=document.getElementById('damping');
+var amt=0,vel=0,angle=0,targetAmt=0,targetAngle=0;
+var dragging=false,startX=0,startY=0,timer=null,lastT=0;
+function render(){
+  var st=Math.max(-0.35,Math.min(0.55,amt));
+  var shift=st*55;
+  var t='rotate('+angle+'rad) translate('+shift+'px,0px) scale('+(1+st)+','+(1-st*0.65)+') rotate('+(-angle)+'rad)';
+  ball.style.webkitTransform=t;ball.style.transform=t;
+  // 拉伸时影子跟着变宽变淡，像真的被捏起来
+  var sw=1+Math.abs(st)*0.7, so=1-Math.abs(st)*0.45;
+  var st2='scale('+sw+',1)';
+  shadow.style.webkitTransform=st2;shadow.style.transform=st2;
+  shadow.style.opacity=so;
+}
+function tick(){
+  var now=Date.now();
+  var dt=lastT?Math.min((now-lastT)/1000,1/30):1/60;lastT=now;
+  if(dragging){
+    // 触感：形变不瞬间跟手，而是带一点滞后和弹性，像捏真实果冻
+    var k=260,d=22;
+    vel+=(-k*(amt-targetAmt)-d*vel)*dt;
+    amt+=vel*dt;
+    var da=targetAngle-angle;
+    while(da>Math.PI)da-=2*Math.PI;
+    while(da<-Math.PI)da+=2*Math.PI;
+    angle+=da*Math.min(1,dt*18);
+  }else{
+    var kk=+stiffnessInput.value,dd=+dampingInput.value;
+    vel+=(-kk*amt-dd*vel)*dt;
+    amt+=vel*dt;
   }
-
-  function setStatus(t) { statusEl.textContent = t; }
-
-  /* 软上限：拉得越远越费劲，但永远能再拉一点 */
-  function soften(x, y) {
-    var len = Math.sqrt(x * x + y * y);
-    var maxLen = Math.min(W, H) * 0.62;
-    if (len < 0.001) return [0, 0];
-    var soft = maxLen * (1 - 1 / (1 + len / maxLen));
-    var k = soft / len;
-    return [x * k * 1.55, y * k * 1.55];
-  }
-
-  function pointerDown(x, y) {
-    dragging = true;
-    startX = x - sx;
-    startY = y - sy;
-    lastX = x; lastY = y;
-    lastT = Date.now();
-    dragVX = 0; dragVY = 0;
-    vx = 0; vy = 0;
-    stage.className = "grabbing";
-    setStatus("按住了，往任意方向拖");
-  }
-
-  function pointerMove(x, y) {
-    if (!dragging) return;
-    var now = Date.now();
-    var dt = (now - lastT) / 1000;
-    if (dt > 0.001) {
-      var ivx = (x - lastX) / dt;
-      var ivy = (y - lastY) / dt;
-      dragVX = dragVX * 0.65 + ivx * 0.35;
-      dragVY = dragVY * 0.65 + ivy * 0.35;
-      lastX = x; lastY = y; lastT = now;
-    }
-    var s = soften(x - startX, y - startY);
-    sx = s[0]; sy = s[1];
-    setStatus("拖动中 · 拉伸 " + Math.round(Math.sqrt(sx * sx + sy * sy)) + "px");
-  }
-
-  function pointerUp() {
-    if (!dragging) return;
-    dragging = false;
-    stage.className = "";
-    /* 松手带一点拖动惯性，停住再松则几乎为零 */
-    vx = dragVX * 0.25;
-    vy = dragVY * 0.25;
-    if (vx > 900) vx = 900; if (vx < -900) vx = -900;
-    if (vy > 900) vy = 900; if (vy < -900) vy = -900;
-    setStatus("松手了，弹回来");
-  }
-
-  /* 兼容旧版微信内置浏览器：passive:false 才能 preventDefault 阻止页面滚动 */
-  function on(el, type, fn) {
-    try {
-      el.addEventListener(type, fn, { passive: false });
-    } catch (e) {
-      el.addEventListener(type, fn, false);
-    }
-  }
-
-  function touchPoint(e) {
-    var t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
-    return t || null;
-  }
-
-  on(stage, "touchstart", function (e) {
-    if (e.preventDefault) e.preventDefault();
-    lastTouchAt = Date.now();
-    var t = touchPoint(e);
-    if (t) pointerDown(t.clientX, t.clientY);
-  });
-  on(document, "touchmove", function (e) {
-    var target = e.target;
-    if (target && target.tagName === "INPUT") return; /* 滑杆照常拖 */
-    if (e.preventDefault) e.preventDefault();          /* 阻止滚动/下拉，拖动才不被抢走 */
-    if (!dragging) return;
-    lastTouchAt = Date.now();
-    var t = touchPoint(e);
-    if (t) pointerMove(t.clientX, t.clientY);
-  });
-  on(document, "touchend", function (e) {
-    if (e.target && e.target.tagName === "INPUT") return;
-    lastTouchAt = Date.now();
-    pointerUp();
-  });
-  on(document, "touchcancel", function () { pointerUp(); });
-
-  on(stage, "mousedown", function (e) {
-    if (Date.now() - lastTouchAt < 700) return;
-    if (e.preventDefault) e.preventDefault();
-    pointerDown(e.clientX, e.clientY);
-  });
-  on(document, "mousemove", function (e) {
-    if (!dragging) return;
-    if (Date.now() - lastTouchAt < 700) return;
-    pointerMove(e.clientX, e.clientY);
-  });
-  on(document, "mouseup", function () {
-    if (Date.now() - lastTouchAt < 700) return;
-    pointerUp();
-  });
-
-  /* 支持 Pointer Events 的浏览器也走同一套逻辑（与上面互斥防重复） */
-  if (window.PointerEvent) {
-    on(stage, "pointerdown", function (e) {
-      if (e.pointerType === "touch") return; /* 触摸已由 touch 事件处理 */
-      if (Date.now() - lastTouchAt < 700) return;
-      pointerDown(e.clientX, e.clientY);
-    });
-  }
-
-  on(document, "contextmenu", function (e) {
-    if (e.preventDefault) e.preventDefault();
-  });
-  on(document, "gesturestart", function (e) {
-    if (e.preventDefault) e.preventDefault();
-  });
-
-  function syncLabels() {
-    stiffVal.textContent = stiffEl.value;
-    dampVal.textContent = dampEl.value;
-  }
-  stiffEl.addEventListener("input", syncLabels, false);
-  dampEl.addEventListener("input", syncLabels, false);
-  syncLabels();
-
-  function draw() {
-    ctx.clearRect(0, 0, W, H);
-
-    var len = Math.sqrt(sx * sx + sy * sy);
-    var angle = len > 0.01 ? Math.atan2(sy, sx) : 0;
-
-    /* 单侧拉伸：反方向那条边固定不动，中心只朝拖动方向移一半，
-       沿拖动方向的半径增加一半拉伸量，垂直方向略微压扁。 */
-    var along = R + len / 2;
-    var across = R * (1 - 0.22 * (len / (len + R * 1.6)));
-    var ccx = CX + sx / 2;
-    var ccy = CY + sy / 2;
-
-    /* 地面影子 */
-    ctx.save();
-    ctx.translate(CX + sx * 0.18, CY + R + 26);
-    ctx.scale(1, 0.22);
-    ctx.beginPath();
-    ctx.arc(0, 0, across * 0.92, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(30,45,60,0.16)";
-    ctx.fill();
-    ctx.restore();
-
-    /* 固定中心的小圆点标记 */
-    ctx.beginPath();
-    ctx.arc(CX, CY, 3, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(90,115,135,0.45)";
-    ctx.fill();
-
-    /* 小球本体 */
-    ctx.save();
-    ctx.translate(ccx, ccy);
-    ctx.rotate(angle);
-    ctx.scale(along / R, across / R);
-    var g = ctx.createRadialGradient(-R * 0.38, -R * 0.42, R * 0.12, 0, 0, R * 1.15);
-    g.addColorStop(0, "#ffd9a8");
-    g.addColorStop(0.35, "#ff9a5c");
-    g.addColorStop(0.75, "#f0643c");
-    g.addColorStop(1, "#d94a28");
-    ctx.beginPath();
-    ctx.arc(0, 0, R, 0, Math.PI * 2);
-    ctx.fillStyle = g;
-    ctx.fill();
-
-    /* 高光 */
-    ctx.save();
-    ctx.translate(-R * 0.36, -R * 0.44);
-    ctx.rotate(-0.5);
-    ctx.scale(1, 0.62);
-    ctx.beginPath();
-    ctx.arc(0, 0, R * 0.30, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(255,255,255,0.55)";
-    ctx.fill();
-    ctx.restore();
-
-    /* 眼睛和嘴，跟着变形更能看出拉伸 */
-    ctx.fillStyle = "rgba(70,32,18,0.88)";
-    ctx.beginPath(); ctx.arc(-R * 0.30, -R * 0.06, R * 0.065, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(R * 0.30, -R * 0.06, R * 0.065, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath();
-    ctx.arc(0, R * 0.10, R * 0.26, Math.PI * 0.15, Math.PI * 0.85);
-    ctx.strokeStyle = "rgba(70,32,18,0.88)";
-    ctx.lineWidth = R * 0.05;
-    ctx.lineCap = "round";
-    ctx.stroke();
-
-    ctx.restore();
-  }
-
-  var lastFrame = Date.now();
-  function frame() {
-    var now = Date.now();
-    var dt = (now - lastFrame) / 1000;
-    lastFrame = now;
-    if (dt > 0.05) dt = 0.05;
-    if (dt <= 0) dt = 0.016;
-
-    if (!dragging) {
-      var k = parseFloat(stiffEl.value) || 130;
-      var c = parseFloat(dampEl.value) || 9;
-      /* 分小步积分，硬度调大时也不会抖飞 */
-      var steps = 4;
-      var h = dt / steps;
-      for (var i = 0; i < steps; i++) {
-        vx += (-k * sx - c * vx) * h;
-        vy += (-k * sy - c * vy) * h;
-        sx += vx * h;
-        sy += vy * h;
-      }
-      if (Math.abs(sx) < 0.05 && Math.abs(sy) < 0.05 &&
-          Math.abs(vx) < 1.5 && Math.abs(vy) < 1.5) {
-        if (sx !== 0 || sy !== 0) setStatus("待拖动");
-        sx = 0; sy = 0; vx = 0; vy = 0;
-      }
-    }
-
-    draw();
-    schedule();
-  }
-
-  var raf = window.requestAnimationFrame || window.webkitRequestAnimationFrame;
-  function schedule() {
-    if (raf) raf.call(window, frame);
-    else setTimeout(frame, 16);
-  }
-
-  window.addEventListener("resize", resize, false);
-  window.addEventListener("orientationchange", function () {
-    setTimeout(resize, 60);
-  }, false);
-
-  resize();
-  draw();
-  schedule();
+  render();
+  if(dragging||Math.abs(amt)>0.001||Math.abs(vel)>0.01){timer=setTimeout(tick,16);}
+  else{amt=0;vel=0;render();timer=null;lastT=0;}
+}
+function kick(){if(!timer){lastT=0;tick();}}
+function getPos(e){
+  if(e.touches&&e.touches[0])return[e.touches[0].clientX,e.touches[0].clientY];
+  return[e.clientX,e.clientY];
+}
+function down(e){
+  var p=getPos(e);dragging=true;startX=p[0];startY=p[1];targetAmt=0;
+  if(e.preventDefault)e.preventDefault();
+  kick();
+}
+function move(e){
+  if(!dragging)return;
+  var p=getPos(e),dx=p[0]-startX,dy=p[1]-startY;
+  var dist=Math.sqrt(dx*dx+dy*dy);
+  if(dist>2)targetAngle=Math.atan2(dy,dx);
+  targetAmt=Math.min(dist/200,0.55);
+  if(e.preventDefault)e.preventDefault();
+}
+function up(){dragging=false;kick();}
+stage.ontouchstart=down;stage.ontouchmove=move;stage.ontouchend=up;stage.ontouchcancel=up;
+stage.onmousedown=down;document.onmousemove=move;document.onmouseup=up;
+render();
 })();
 </script>
 </body>
