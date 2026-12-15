@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>弹簧小球：拖开松手弹回去</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; text-align: center; }
+  #stage { position: relative; height: 320px; border: 1px solid #ccc; border-radius: 12px;
+           overflow: hidden; touch-action: none; background: #fafafa; }
+  #home { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px;
+          border-radius: 50%; background: #bbb; }
+  #ball { position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px;
+          border-radius: 50%; cursor: grab; will-change: transform;
+          background: radial-gradient(circle at 32% 28%, #ffe9a8, #f5b301 62%, #d18d00);
+          box-shadow: 0 14px 24px rgba(0,0,0,.18); }
+  #ball:active { cursor: grabbing; }
+  label { display: inline-block; margin: 1rem .8rem 0; }
+</style>
+</head>
+<body>
+<h1>弹簧小球</h1>
+<p>把小球拖开再松手：它会像弹簧一样弹回中心，冲过头再回来，速度越快压得越扁。
+方向键也能推它。</p>
+<div id="stage"><div id="home"></div><div id="ball" tabindex="0" aria-label="可拖动的弹簧小球"></div></div>
+<label>硬度 <input id="stiffness" type="range" min="20" max="300" value="90"></label>
+<label>阻尼 <input id="damping" type="range" min="1" max="40" value="7"></label>
+
+<script>
+"use strict";
+// ---- 纯物理部分（不碰页面，方便单独测试）----
+// 弹簧-阻尼模型：加速度 = -硬度*位移 - 阻尼*速度
+// 位移越大拉力越大（胡克定律）；速度越快阻力越大，所以会慢慢停下。
+function stepSpring(state, dt, stiffness, damping) {
+  // dt 钳制：一帧卡顿（比如切后台回来 dt=2 秒）不能让物理爆炸
+  dt = Math.min(dt, 1 / 30);
+  // 子步进：把一帧切成小步，硬度大时也稳定，不会越弹越离谱
+  const steps = Math.max(1, Math.ceil(dt / (1 / 240)));
+  const h = dt / steps;
+  for (let i = 0; i < steps; i++) {
+    // 半隐式欧拉：先更新速度，再用新速度更新位置，比显式欧拉稳得多
+    state.vx += (-stiffness * state.x - damping * state.vx) * h;
+    state.vy += (-stiffness * state.y - damping * state.vy) * h;
+    state.x += state.vx * h;
+    state.y += state.vy * h;
+  }
+  return state;
+}
+function isSettled(state) {
+  return Math.abs(state.x) < 0.1 && Math.abs(state.y) < 0.1 &&
+         Math.abs(state.vx) < 1 && Math.abs(state.vy) < 1;
+}
+if (typeof module !== "undefined") module.exports = { stepSpring, isSettled };
+
+// ---- 页面部分 ----
+if (typeof document !== "undefined") {
+  const ball = document.getElementById("ball");
+  const stage = document.getElementById("stage");
+  const stiffnessInput = document.getElementById("stiffness");
+  const dampingInput = document.getElementById("damping");
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const state = { x: 0, y: 0, vx: 0, vy: 0 };
+  let dragging = false, lastX = 0, lastY = 0, lastT = 0, raf = null;
+
+  function render() {
+    // 压扁感（squash）：速度越快，沿运动方向拉长、垂直方向压扁，体积感不变
+    const speed = Math.hypot(state.vx, state.vy);
+    const stretch = Math.min(speed / 1400, 0.28);
+    const angle = Math.atan2(state.vy, state.vx);
+    ball.style.transform =
+      `translate(${state.x}px, ${state.y}px) rotate(${angle}rad)` +
+      ` scale(${1 + stretch}, ${1 - stretch * 0.7}) rotate(${-angle}rad)`;
+  }
+  function frame(t) {
+    const dt = lastT ? (t - lastT) / 1000 : 1 / 60; // 用真实帧间隔，不假设 60fps
+    lastT = t;
+    if (!dragging) stepSpring(state, dt, +stiffnessInput.value, +dampingInput.value);
+    render();
+    if (dragging || !isSettled(state)) raf = requestAnimationFrame(frame);
+    else { state.x = state.y = state.vx = state.vy = 0; render(); raf = null; lastT = 0; }
+  }
+  function kick() { if (!raf) { lastT = 0; raf = requestAnimationFrame(frame); } }
+
+  ball.addEventListener("pointerdown", (e) => {
+    dragging = true; lastX = e.clientX; lastY = e.clientY;
+    ball.setPointerCapture(e.pointerId); kick();
+  });
+  ball.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    const r = stage.getBoundingClientRect();
+    state.x = Math.max(-r.width / 2 + 42, Math.min(r.width / 2 - 42, state.x + dx));
+    state.y = Math.max(-r.height / 2 + 42, Math.min(r.height / 2 - 42, state.y + dy));
+    state.vx = dx * 60; state.vy = dy * 60; // 松手时带着拖动的速度甩出去
+  });
+  const release = () => {
+    dragging = false;
+    if (reduceMotion) { state.x = state.y = state.vx = state.vy = 0; render(); }
+    else kick();
+  };
+  ball.addEventListener("pointerup", release);
+  ball.addEventListener("pointercancel", release);
+  ball.addEventListener("keydown", (e) => {
+    const push = 260;
+    if (e.key === "ArrowLeft") state.vx -= push;
+    else if (e.key === "ArrowRight") state.vx += push;
+    else if (e.key === "ArrowUp") state.vy -= push;
+    else if (e.key === "ArrowDown") state.vy += push;
+    else return;
+    e.preventDefault(); kick();
+  });
+  render();
+}
+</script>
+</body>
+</html>
