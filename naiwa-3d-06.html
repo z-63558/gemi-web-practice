@@ -369,6 +369,7 @@ resize();
 
 function frame(now) {
   applyPose(now);
+  applyStretch(now);
   root.rotation.set(pitch, yaw, 0);
   camera.position.z = dist;
   renderer.render(scene, camera);
@@ -389,25 +390,62 @@ function applyPreset(p) {
 document.getElementById('btnClay').addEventListener('click', () => applyPreset(CLAY_PRESET));
 document.getElementById('btnPlastic').addEventListener('click', () => applyPreset(PLASTIC_PRESET));
 
-// 交互：点一下大笑，拖动旋转，滚轮缩放，空格/回车大笑
+// 交互：点一下大笑；按住身体拖=单侧弹簧拉伸（只往拖的方向伸、
+// 反方向边不动，松手弹回）；拖空白=旋转；滚轮缩放
+const raycaster = new THREE.Raycaster();
+const stretch = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, active: false };
 let down = null;
+function hitBody(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  const ndc = new THREE.Vector2(
+    ((e.clientX - r.left) / r.width) * 2 - 1,
+    -((e.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  return raycaster.intersectObject(frog, true).length > 0;
+}
 stage.addEventListener('pointerdown', (e) => {
-  down = { x: e.clientX, y: e.clientY, yaw, pitch, t: performance.now() };
+  down = { x: e.clientX, y: e.clientY, yaw, pitch, t: performance.now(),
+           onBody: hitBody(e) };
   stage.setPointerCapture(e.pointerId);
 });
 stage.addEventListener('pointermove', (e) => {
   if (!down) return;
-  yaw = down.yaw + (e.clientX - down.x) * 0.008;
-  pitch = Math.max(-0.7, Math.min(0.7, down.pitch + (e.clientY - down.y) * 0.006));
+  const dx = e.clientX - down.x, dy = e.clientY - down.y;
+  if (down.onBody && Math.hypot(dx, dy) > 6) {
+    stretch.active = true;
+    stretch.tx = Math.max(-0.45, Math.min(0.45, dx / 320));
+    stretch.ty = Math.max(-0.45, Math.min(0.45, -dy / 320));
+  } else if (!down.onBody) {
+    yaw = down.yaw + dx * 0.008;
+    pitch = Math.max(-0.7, Math.min(0.7, down.pitch + dy * 0.006));
+  }
 });
-stage.addEventListener('pointerup', (e) => {
+function endDrag(e) {
   if (!down) return;
   const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
   if (moved < 6 && performance.now() - down.t < 400 && laughStart < 0) {
     laughStart = performance.now();
   }
+  stretch.active = false; stretch.tx = 0; stretch.ty = 0;
   down = null;
-});
+}
+stage.addEventListener('pointerup', endDrag);
+stage.addEventListener('pointercancel', endDrag);
+// 单侧拉伸弹簧：拖时形变带滞后跟手，松手过冲抖回；
+// 缩放的同时把中心朝拖动方向挪，反方向那条边留在原地
+let lastFrame = 0;
+function applyStretch(now) {
+  const dt = lastFrame ? Math.min((now - lastFrame) / 1000, 1 / 30) : 1 / 60;
+  lastFrame = now;
+  const k = stretch.active ? 260 : 140, d = stretch.active ? 22 : 7;
+  stretch.vx += (-k * (stretch.x - stretch.tx) - d * stretch.vx) * dt;
+  stretch.vy += (-k * (stretch.y - stretch.ty) - d * stretch.vy) * dt;
+  stretch.x += stretch.vx * dt;
+  stretch.y += stretch.vy * dt;
+  frog.scale.set(1 + stretch.x, 1 + stretch.y, 1);
+  frog.position.x = stretch.x * 1.05;
+  frog.position.y = stretch.y * 1.05 + Math.abs(laughPose(0).jitter) * 0;
+}
 stage.addEventListener('wheel', (e) => {
   e.preventDefault();
   dist = Math.max(4.2, Math.min(11, dist + e.deltaY * 0.01));
