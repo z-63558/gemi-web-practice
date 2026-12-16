@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>奶蛙建模第 7 课：轮廓曲线车削梨形体</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;text-align:center;color:#333;background:#e9e7e2}
+  h1{font-size:18px;margin:14px 8px 4px}
+  p{margin:4px 12px 10px;color:#666;font-size:14px}
+  #stage{height:72vh;touch-action:none;cursor:grab}
+  canvas{display:block}
+  #fallback{display:none;margin:24px;color:#a33}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+</script>
+</head>
+<body>
+<h1>奶蛙建模第 7 课：轮廓曲线车削梨形体</h1>
+<p>这课只练身体轮廓：样条曲线画出饱满梨形、圆弧头顶，再车削成型。点身体仰头大笑，拖身体单侧拉伸，拖空白旋转，滚轮缩放。</p>
+<p><button id="btnClay" type="button">哑光黏土</button> <button id="btnPlastic" type="button">光滑塑料（对比）</button></p>
+<div id="stage" tabindex="0" aria-label="3D 奶蛙，点击大笑，拖动旋转"></div>
+<div id="fallback">3D 库没加载出来，检查一下网络再刷新。</div>
+
+<script>
+// ---- 纯函数（测试会把这一段抽出来真跑）----
+// ---- 第 7 课：轮廓曲线 / 车削成型（纯函数，测试真跑）----
+// 身体不再用十几个点直线相连（那样上半身是锥面、转折处有折角，
+// 正是第二轮精细化批评的"三角形/锥形身体"）。做法：先定一排
+// 控制点 [高度 y, 半径 r]，再用 Catmull-Rom 样条把它们连成一条
+// 光滑曲线，采样 96 个点喂给 LatheGeometry 绕 Y 轴车削一圈。
+// 控制点按最终要求排：最宽在中下部（y=-0.25）、纵向缩短更矮胖、
+// 头顶收口越来越陡（圆弧穹顶），而不是匀速收窄的锥面；
+// 头和躯干是同一条连续曲线，没有脖子那一截收窄。
+const PEAR_CONTROL = [
+  [-1.02, 0.02], [-1.00, 0.45], [-0.92, 0.78], [-0.75, 1.02],
+  [-0.50, 1.15], [-0.25, 1.19], [ 0.00, 1.17], [ 0.25, 1.12],
+  [ 0.48, 1.02], [ 0.68, 0.88], [ 0.85, 0.68], [ 0.97, 0.44],
+  [ 1.05, 0.22], [ 1.10, 0.02],
+];
+// Catmull-Rom 一维插值：过控制点、切线由相邻点决定，所以曲线
+// 在每个控制点处方向连续，没有折角。p0..p3 是相邻四个值。
+function catmullRom(p0, p1, p2, p3, u) {
+  const u2 = u * u, u3 = u2 * u;
+  return 0.5 * ((2 * p1) + (-p0 + p2) * u +
+    (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 +
+    (-p0 + 3 * p1 - 3 * p2 + p3) * u3);
+}
+// 沿样条均匀采样 n 个轮廓点 [[y, r], ...]：y 严格递增、
+// r 夹在 [0.015, 1.22] 防样条过冲出负半径或鼓包。
+function samplePearProfile(n) {
+  const c = PEAR_CONTROL, out = [];
+  const segs = c.length - 1;
+  for (let i = 0; i < n; i++) {
+    const t = (i / (n - 1)) * segs;
+    const k = Math.min(Math.floor(t), segs - 1), u = t - k;
+    const at = (j, col) => c[Math.max(0, Math.min(c.length - 1, j))][col];
+    const y = catmullRom(at(k - 1, 0), at(k, 0), at(k + 1, 0), at(k + 2, 0), u);
+    const r = catmullRom(at(k - 1, 1), at(k, 1), at(k + 1, 1), at(k + 2, 1), u);
+    out.push([y, Math.max(0.015, Math.min(1.22, r))]);
+  }
+  for (let i = 1; i < out.length; i++) {
+    if (out[i][0] <= out[i - 1][0]) out[i][0] = out[i - 1][0] + 1e-4;
+  }
+  return out;
+}
+const PEAR_PROFILE = samplePearProfile(96);
+// 任意高度的身体半径（在采样轮廓上线性插值，采样够密所以光滑）。
+// 眼睛/鸟喙/肚皮的位置都按它算，贴着新轮廓表面放，不悬空不陷没。
+function pearRadius(y) {
+  const p = PEAR_PROFILE;
+  if (y <= p[0][0]) return p[0][1];
+  for (let i = 0; i < p.length - 1; i++) {
+    if (y <= p[i + 1][0]) {
+      const u = (y - p[i][0]) / (p[i + 1][0] - p[i][0]);
+      return p[i][1] + (p[i + 1][1] - p[i][1]) * u;
+    }
+  }
+  return p[p.length - 1][1];
+}
+// 身体表面在高度 y、横向偏移 x 处的 z（身体 z 向压扁 0.90）
+function surfaceZ(y, x) {
+  const r = pearRadius(y);
+  return Math.sqrt(Math.max(0, r * r - x * x)) * 0.90;
+}
+// 大笑关键帧：t 进度 0..1；tilt 后仰弧度、squint 眯眼 0..1、
+// mouth 张嘴 0..1、teeth 露牙 0..1、tongue 舌头 0..1、shake 抱肚抖幅度。
+const LAUGH_KEYS = [
+  { t: 0.00, tilt: 0.00, squint: 0.0, mouth: 0.0, teeth: 0.0, tongue: 0.0, shake: 0.00 },
+  { t: 0.16, tilt: 0.42, squint: 0.9, mouth: 1.0, teeth: 1.0, tongue: 0.7, shake: 0.05 },
+  { t: 0.70, tilt: 0.36, squint: 1.0, mouth: 0.92, teeth: 1.0, tongue: 1.0, shake: 0.06 },
+  { t: 0.88, tilt: 0.10, squint: 0.3, mouth: 0.25, teeth: 0.3, tongue: 0.1, shake: 0.01 },
+  { t: 1.00, tilt: 0.00, squint: 0.0, mouth: 0.0, teeth: 0.0, tongue: 0.0, shake: 0.00 },
+];
+function easeInOut(u) { return u * u * (3 - 2 * u); }
+function laughPose(t) {
+  const tc = Math.min(1, Math.max(0, t));
+  let a = LAUGH_KEYS[0], b = LAUGH_KEYS[LAUGH_KEYS.length - 1];
+  for (let i = 0; i < LAUGH_KEYS.length - 1; i++) {
+    if (tc >= LAUGH_KEYS[i].t && tc <= LAUGH_KEYS[i + 1].t) {
+      a = LAUGH_KEYS[i]; b = LAUGH_KEYS[i + 1]; break;
+    }
+  }
+  const u = easeInOut((tc - a.t) / (b.t - a.t));
+  const mix = (k) => a[k] + (b[k] - a[k]) * u;
+  // 抖动是高频正弦，幅度由关键帧的 shake 控制，两头自然渐入渐出
+  const jitter = Math.sin(tc * Math.PI * 26) * mix('shake');
+  return {
+    tilt: mix('tilt'), squint: mix('squint'), mouth: mix('mouth'),
+    teeth: mix('teeth'), tongue: mix('tongue'),
+    jitter: jitter, bellyPulse: 1 + Math.abs(jitter) * 1.6,
+  };
+}
+// 每只脚三趾的横向偏移（短粗、并排，不粘连也不鸭蹼）
+function toeOffsets() { return [-0.16, 0, 0.16]; }
+
+// ---- 第 6 课：程序化黏土皮肤（纯函数，测试真跑）----
+// 确定性哈希：同样的格子坐标永远给同样的 0..1，不用 Math.random，
+// 纹理每次打开都长一样，也能写测试。
+function hash2(ix, iy, seed) {
+  let h = (ix * 374761393 + iy * 668265263 + seed * 974634211) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+const smooth = (u) => u * u * (3 - 2 * u);
+// 周期值噪声：格子按 period 取模回绕，所以纹理左右/上下边缘
+// 能无缝拼起来，贴到身体上不会有一条接缝线（最终要求：无机械接缝）。
+function periodicNoise(x, y, period, seed) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = smooth(x - ix), fy = smooth(y - iy);
+  const wrap = (i) => ((i % period) + period) % period;
+  const a = hash2(wrap(ix), wrap(iy), seed);
+  const b = hash2(wrap(ix + 1), wrap(iy), seed);
+  const c = hash2(wrap(ix), wrap(iy + 1), seed);
+  const d = hash2(wrap(ix + 1), wrap(iy + 1), seed);
+  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+}
+// 多层噪声叠加（fbm）：大层管大片明暗、小层管细颗粒，像真黏土
+function clayFbm(u, v, seed) {
+  let sum = 0, amp = 0.55, total = 0, period = 4;
+  for (let o = 0; o < 4; o++) {
+    sum += amp * periodicNoise(u * period, v * period, period, seed + o * 17);
+    total += amp; amp *= 0.55; period *= 2;
+  }
+  return sum / total; // 0..1，中心约 0.5
+}
+// 一点的皮肤采样：tone 颜色明暗乘数、bump 凹凸、rough 粗糙度。
+// 三者同源但不同种子/强度：凹凸大的地方略粗糙，颜色只轻轻起伏，
+// 不然会脏。u/v 在 0..1，边缘无缝。
+function claySample(u, v) {
+  const n = clayFbm(u, v, 3);
+  const grain = clayFbm(u, v, 41);
+  return {
+    tone: 0.94 + 0.10 * n,          // 0.94..1.04，暖金黄只轻微呼吸
+    bump: 0.35 + 0.30 * grain,      // 细颗粒凹凸
+    rough: 0.84 + 0.13 * grain,     // 0.84..0.97，整体哑光、局部有别
+  };
+}
+// 两种材质预设对比：黏土=高粗糙+绒面光泽(sheen)+凹凸；塑料=低粗糙反光
+const CLAY_PRESET = { roughness: 1.0, sheen: 0.55, bumpScale: 0.12, clearcoat: 0.0 };
+const PLASTIC_PRESET = { roughness: 0.22, sheen: 0.0, bumpScale: 0.0, clearcoat: 0.7 };
+// 手脚深棕渐变：t=0 靠身体一端略浅、t=1 指尖/脚尖最深
+function brownGradient(t) {
+  const c = Math.min(1, Math.max(0, t));
+  return [0.42 - 0.13 * c, 0.27 - 0.09 * c, 0.16 - 0.06 * c];
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+const stage = document.getElementById('stage');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (e) {
+  document.getElementById('fallback').style.display = 'block';
+  throw e;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap; // 柔和阴影边缘
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xe9e7e2);
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+camera.position.set(0, 0.1, 7.2);
+
+scene.add(new THREE.HemisphereLight(0xfff6e0, 0xb8a888, 1.15));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(3, 5, 4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -3; sun.shadow.camera.right = 3;
+sun.shadow.camera.top = 3; sun.shadow.camera.bottom = -3;
+sun.shadow.radius = 6; // 阴影糊开，像软黏土落在桌面上
+scene.add(sun);
+// 背后一盏暖色轮廓光，边缘透一点光，假装黏土的半透明感
+const rim = new THREE.DirectionalLight(0xffd9a0, 0.55);
+rim.position.set(-2, 2, -4);
+scene.add(rim);
+// 地面只接阴影、不显形，蛙才像真站着而不是飘着
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(14, 14),
+  new THREE.ShadowMaterial({ opacity: 0.18 }));
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -1.58;
+ground.receiveShadow = true;
+scene.add(ground);
+const fill = new THREE.DirectionalLight(0xdfe8ff, 0.35);
+fill.position.set(-4, 1, 3);
+scene.add(fill);
+
+// 程序化纹理：把 claySample 逐像素画进 canvas，生成三张图——
+// 颜色明暗图(map)、凹凸图(bumpMap)、粗糙度图(roughnessMap)。
+// 不用任何外部图片文件，页面自带皮肤。
+function makeClayMaps(size = 256) {
+  const mk = () => {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    return [c, c.getContext('2d')];
+  };
+  const [cTone, xTone] = mk(), [cBump, xBump] = mk(), [cRough, xRough] = mk();
+  const iTone = xTone.createImageData(size, size);
+  const iBump = xBump.createImageData(size, size);
+  const iRough = xRough.createImageData(size, size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const s = claySample(x / size, y / size);
+    const i = (y * size + x) * 4;
+    const tone = Math.min(255, Math.round(255 * s.tone));
+    iTone.data.set([tone, Math.round(tone * 0.985), Math.round(tone * 0.95), 255], i);
+    const bump = Math.round(255 * s.bump);
+    iBump.data.set([bump, bump, bump, 255], i);
+    const rough = Math.round(255 * s.rough);
+    iRough.data.set([rough, rough, rough, 255], i);
+  }
+  xTone.putImageData(iTone, 0, 0);
+  xBump.putImageData(iBump, 0, 0);
+  xRough.putImageData(iRough, 0, 0);
+  const tex = (c, srgb) => {
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(3, 2);
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return { map: tex(cTone, true), bumpMap: tex(cBump), roughnessMap: tex(cRough) };
+}
+const CLAY_MAPS = makeClayMaps();
+const clayMats = [];
+// 哑光黏土：物理材质，高粗糙 + sheen 绒面光 + 程序化三图，无金属感
+const clay = (color) => {
+  const m = new THREE.MeshPhysicalMaterial({
+    color, metalness: 0.0,
+    map: CLAY_MAPS.map, bumpMap: CLAY_MAPS.bumpMap,
+    roughnessMap: CLAY_MAPS.roughnessMap,
+    roughness: CLAY_PRESET.roughness, bumpScale: CLAY_PRESET.bumpScale,
+    sheen: CLAY_PRESET.sheen, sheenRoughness: 0.8,
+    sheenColor: new THREE.Color(0xffe6b8),
+    clearcoat: CLAY_PRESET.clearcoat,
+  });
+  clayMats.push(m);
+  return m;
+};
+// 眼睛要水润反光，和哑光皮肤拉开对比，不进 clayMats
+const glossy = (color) => new THREE.MeshPhysicalMaterial({
+  color, roughness: 0.18, metalness: 0.0, clearcoat: 0.8,
+});
+const MAT = {
+  body: clay(0xf2b83b), belly: clay(0xf7e3b0), brown: clay(0x5a3a22),
+  green: glossy(0x3f9e4d), black: glossy(0x1a1a1a), white: glossy(0xffffff),
+  mouthIn: clay(0x7a2e2e), tongue: clay(0xe87a8a), beak: clay(0xd98a3a),
+};
+// 手脚深棕渐变两端色（brownGradient 纯函数算的）
+const brownDeep = clay(new THREE.Color(...brownGradient(1)));
+const ball = (mat, sx, sy, sz) => {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mat);
+  m.scale.set(sx, sy, sz);
+  return m;
+};
+const capsuleBetween = (mat, from, to, r) => {
+  const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to);
+  const len = a.distanceTo(b);
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 8, 24), mat);
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+  return m;
+};
+
+const root = new THREE.Group();      // 转视角
+const frog = new THREE.Group();      // 大笑后仰/抖动
+root.add(frog);
+scene.add(root);
+
+// 身体：样条轮廓采样 96 点、绕轴 128 段车削，头身一体无脖子、
+// 无低多边形折面；z 向压扁到 0.90，横向厚、纵向短，更矮胖
+const pts = PEAR_PROFILE.map(([y, r]) => new THREE.Vector2(r, y));
+const bodyGeo = new THREE.LatheGeometry(pts, 128);
+bodyGeo.computeVertexNormals(); // 平滑着色，消掉段与段之间的明暗折线
+const body = new THREE.Mesh(bodyGeo, MAT.body);
+body.scale.set(1, 1, 0.90);
+frog.add(body);
+
+// 腹部：大面积浅米黄椭球，嵌进身体只露柔和曲面，不做盾牌凸起
+const belly = ball(MAT.belly, 0.80, 0.82, 0.26);
+belly.position.set(0, -0.32, surfaceZ(-0.32, 0) - 0.20);
+frog.add(belly);
+
+// 眼睛：绿色虹膜球 + 黑瞳孔 + 白高光；眯眼时整组压扁
+const eyes = [];
+for (const side of [-1, 1]) {
+  const eye = new THREE.Group();
+  eye.position.set(0.26 * side, 0.80, surfaceZ(0.80, 0.26) - 0.03);
+  const iris = ball(MAT.green, 0.098, 0.098, 0.080); // 眼睛略缩小，不过分夸张
+  const pupil = ball(MAT.black, 0.058, 0.058, 0.04);
+  pupil.position.z = 0.075;
+  const spark = ball(MAT.white, 0.028, 0.028, 0.02);
+  spark.position.set(0.035, 0.045, 0.105);
+  eye.add(iris, pupil, spark);
+  frog.add(eye);
+  eyes.push(eye);
+}
+
+// 待机短小鸟喙：细窄水平小椭球
+const beak = ball(MAT.beak, 0.12, 0.028, 0.06);
+beak.position.set(0, 0.54, surfaceZ(0.54, 0) - 0.02);
+frog.add(beak);
+
+// 大笑嘴：深红口腔 + 上排白牙 + 粉舌头，平时缩到 0 藏起来
+const mouth = new THREE.Group();
+mouth.position.set(0, 0.48, surfaceZ(0.48, 0) - 0.04);
+const cavity = ball(MAT.mouthIn, 0.20, 0.16, 0.08);
+const teeth = ball(MAT.white, 0.17, 0.055, 0.05);
+teeth.position.set(0, 0.085, 0.045);
+const tongue = ball(MAT.tongue, 0.12, 0.06, 0.05);
+tongue.position.set(0, -0.075, 0.05);
+mouth.add(cavity, teeth, tongue);
+mouth.scale.set(1, 0.001, 1);
+mouth.visible = false;
+frog.add(mouth);
+
+// 手臂：短粗，从两侧向前弯环抱腹部；手掌深棕 + 三根短粗手指
+const arms = [];
+for (const side of [-1, 1]) {
+  const arm = new THREE.Group();
+  arm.add(capsuleBetween(MAT.body,
+    [0.92 * side, 0.05, 0.05], [0.80 * side, -0.30, 0.55], 0.19));
+  const hand = ball(MAT.brown, 0.14, 0.13, 0.11);
+  hand.position.set(0.62 * side, -0.36, 0.82);
+  arm.add(hand);
+  for (let i = 0; i < 3; i++) {
+    const fx = (0.50 + i * 0.09) * side;
+    arm.add(capsuleBetween(brownDeep,
+      [fx, -0.38, 0.92], [fx - 0.03 * side, -0.48, 0.97], 0.04));
+  }
+  frog.add(arm);
+  arms.push(arm);
+}
+
+// 腿脚：短粗腿 + 深棕宽扁脚掌 + 每只清晰三趾
+for (const side of [-1, 1]) {
+  frog.add(capsuleBetween(MAT.body,
+    [0.40 * side, -0.95, 0.05], [0.42 * side, -1.22, 0.10], 0.20));
+  const foot = ball(MAT.brown, 0.32, 0.12, 0.36);
+  foot.position.set(0.42 * side, -1.34, 0.24);
+  frog.add(foot);
+  for (const off of toeOffsets()) {
+    const toe = ball(brownDeep, 0.095, 0.085, 0.14);
+    toe.position.set(0.42 * side + off, -1.35, 0.54);
+    frog.add(toe);
+  }
+}
+
+// 待机：侧前方三分之四、角色朝左（yaw 为负，脸转向画面左侧），
+// 能看到侧面轮廓，不是正面双眼完全对称展示
+let yaw = -0.68, pitch = 0.05, dist = 7.2;
+let laughStart = -1;
+let poseY = 0;
+const LAUGH_MS = 1900;
+
+function applyPose(now) {
+  let pose = laughPose(0);
+  if (laughStart >= 0) {
+    const t = (now - laughStart) / LAUGH_MS;
+    if (t >= 1) { laughStart = -1; }
+    else pose = laughPose(t);
+  }
+  frog.rotation.x = -pose.tilt;                 // 仰头（往后仰）
+  poseY = Math.abs(pose.jitter) * 0.7; // 抱肚抖时微微蹦（和拉伸位移叠加，不互相覆盖）
+  for (const eye of eyes) eye.scale.y = 1 - 0.78 * pose.squint; // 眯眼
+  mouth.visible = pose.mouth > 0.02;
+  mouth.scale.y = Math.max(0.001, pose.mouth);
+  teeth.scale.y = 0.055 * Math.max(0.001, pose.teeth);
+  tongue.position.y = -0.075 - 0.03 * pose.tongue;
+  tongue.scale.y = 0.06 * (0.4 + 0.6 * pose.tongue);
+  beak.scale.y = 0.028 * (1 - pose.mouth);      // 张嘴时鸟喙收起
+  belly.scale.set(0.80 * pose.bellyPulse, 0.82 * pose.bellyPulse, 0.26);
+  arms.forEach((arm, i) => {                    // 双手抱肚跟着抖
+    arm.position.y = pose.jitter * (i === 0 ? 1 : 0.85);
+  });
+}
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+function frame(now) {
+  applyPose(now);
+  applyStretch(now);
+  root.rotation.set(pitch, yaw, 0);
+  camera.position.z = dist;
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+frog.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+
+// 对比开关：一键在哑光黏土 / 光滑塑料之间换，看皮肤差在哪
+function applyPreset(p) {
+  for (const m of clayMats) {
+    m.roughness = p.roughness; m.sheen = p.sheen;
+    m.bumpScale = p.bumpScale; m.clearcoat = p.clearcoat;
+    m.needsUpdate = true;
+  }
+}
+document.getElementById('btnClay').addEventListener('click', () => applyPreset(CLAY_PRESET));
+document.getElementById('btnPlastic').addEventListener('click', () => applyPreset(PLASTIC_PRESET));
+
+// 交互：点一下大笑；按住身体拖=单侧弹簧拉伸（只往拖的方向伸、
+// 反方向边不动，松手弹回）；拖空白=旋转；滚轮缩放
+const raycaster = new THREE.Raycaster();
+const stretch = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, active: false };
+let down = null;
+function hitBody(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  const ndc = new THREE.Vector2(
+    ((e.clientX - r.left) / r.width) * 2 - 1,
+    -((e.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  return raycaster.intersectObject(frog, true).length > 0;
+}
+stage.addEventListener('pointerdown', (e) => {
+  down = { x: e.clientX, y: e.clientY, yaw, pitch, t: performance.now(),
+           onBody: hitBody(e) };
+  stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener('pointermove', (e) => {
+  if (!down) return;
+  const dx = e.clientX - down.x, dy = e.clientY - down.y;
+  if (down.onBody && Math.hypot(dx, dy) > 6) {
+    stretch.active = true;
+    stretch.tx = Math.max(-0.45, Math.min(0.45, dx / 320));
+    stretch.ty = Math.max(-0.45, Math.min(0.45, -dy / 320));
+  } else if (!down.onBody) {
+    yaw = down.yaw + dx * 0.008;
+    pitch = Math.max(-0.7, Math.min(0.7, down.pitch + dy * 0.006));
+  }
+});
+function endDrag(e) {
+  if (!down) return;
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+  if (moved < 6 && performance.now() - down.t < 400 && laughStart < 0) {
+    laughStart = performance.now();
+  }
+  stretch.active = false; stretch.tx = 0; stretch.ty = 0;
+  down = null;
+}
+stage.addEventListener('pointerup', endDrag);
+stage.addEventListener('pointercancel', endDrag);
+// 单侧拉伸弹簧：拖时形变带滞后跟手，松手过冲抖回；
+// 缩放的同时把中心朝拖动方向挪，反方向那条边留在原地
+let lastFrame = 0;
+function applyStretch(now) {
+  const dt = lastFrame ? Math.min((now - lastFrame) / 1000, 1 / 30) : 1 / 60;
+  lastFrame = now;
+  const k = stretch.active ? 260 : 140, d = stretch.active ? 22 : 7;
+  stretch.vx += (-k * (stretch.x - stretch.tx) - d * stretch.vx) * dt;
+  stretch.vy += (-k * (stretch.y - stretch.ty) - d * stretch.vy) * dt;
+  stretch.x += stretch.vx * dt;
+  stretch.y += stretch.vy * dt;
+  frog.scale.set(1 + stretch.x, 1 + stretch.y, 1);
+  frog.position.x = stretch.x * 1.05;
+  frog.position.y = stretch.y * 1.05 + poseY;
+}
+stage.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  dist = Math.max(4.2, Math.min(11, dist + e.deltaY * 0.01));
+}, { passive: false });
+stage.addEventListener('keydown', (e) => {
+  if ((e.key === ' ' || e.key === 'Enter') && laughStart < 0) {
+    e.preventDefault();
+    laughStart = performance.now();
+  }
+});
+</script>
+</body>
+</html>
