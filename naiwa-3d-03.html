@@ -30,12 +30,12 @@ function pearScale(t) {
   const widestAt = 0.27;
   const spread = 0.31;
   const d = (t - widestAt) / spread;
-  return 0.62 + 0.52 * Math.exp(-(d * d) / 2);
+  return 0.38 + 0.74 * Math.exp(-(d * d) / 2);
 }
 function mirrorX(pos) { return { x: -pos.x, y: pos.y, z: pos.z }; }
 const PARTS = {
-  eye:   { x: 0.30, y: 1.02, z: 0.42 },
-  mouth: { x: 0.00, y: 0.80, z: 0.56 },
+  eye:   { x: 0.24, y: 1.28, z: 0.52 },
+  mouth: { x: 0.00, y: 1.08, z: 0.72 },
   hand:  { x: 0.52, y: -0.28, z: 0.90 },
   leg:   { x: 0.34, y: -1.30, z: 0.10 },
   foot:  { x: 0.36, y: -1.52, z: 0.38 },
@@ -117,7 +117,7 @@ function makePearBody() {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
     const t = (y + 1) / 2;
     const s = pearScale(t);
-    let ny = y * 1.38;
+    let ny = y * 1.15 - 0.25;
     if (ny < -1.40) ny = -1.40;
     pos.setXYZ(i, x * s, ny, z * s * 0.92);
   }
@@ -127,6 +127,25 @@ function makePearBody() {
   }));
   mesh.castShadow = true;
   return mesh;
+}
+
+
+// 脖子+头（视频里奶蛙有脖子，不是梨形一体）：
+// 脖子从身体上部斜向前伸，头小而长、吻部下垂。
+function makeNeckHead() {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.55 });
+  const neck = new THREE.Mesh(new THREE.CapsuleGeometry(0.30, 0.55, 8, 24), mat);
+  neck.position.set(0, 0.82, 0.12);
+  neck.rotation.x = 0.35;
+  neck.castShadow = true;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mat);
+  head.scale.set(0.34, 0.36, 0.52);
+  head.position.set(0, 1.22, 0.34);
+  head.rotation.x = 0.25;
+  head.castShadow = true;
+  g.add(neck, head);
+  return g;
 }
 
 function makeBelly() {
@@ -226,6 +245,7 @@ function makeFoot(side) {
 const frog = new THREE.Group();
 const bodyGroup = new THREE.Group();
 bodyGroup.add(makePearBody());
+bodyGroup.add(makeNeckHead());
 bodyGroup.add(makeBelly());
 const arms = [makeArm(1), makeArm(-1)];
 arms.forEach((a) => bodyGroup.add(a));
