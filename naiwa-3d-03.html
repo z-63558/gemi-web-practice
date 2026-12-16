@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>奶蛙建模第 3 课：按虚拟形象修比例 + 嘴巴大笑</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;text-align:center;color:#333;background:#e9e7e2}
+  h1{font-size:18px;margin:14px 8px 4px}
+  p{margin:4px 12px 10px;color:#666;font-size:14px}
+  #stage{height:72vh;touch-action:none;cursor:grab}
+  #stage:active{cursor:grabbing}
+  canvas{display:block}
+  #fallback{display:none;margin:24px;color:#a33}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+</script>
+</head>
+<body>
+<h1>奶蛙建模第 3 课：按虚拟形象修比例 + 嘴巴大笑</h1>
+<p>体型参考现在的虚拟形象（不要西装，裸体奶蛙）：头小、肚子大块往前鼓、手搭肚子、脚大而扁。侧身 45 度站着，不点不动。<b>点一下它的身体</b>就会仰天大笑；拖动是转着看，滚轮缩放。</p>
+<div id="stage" tabindex="0" aria-label="3D 奶蛙，点击大笑，拖动旋转"></div>
+<div id="fallback">3D 库没加载出来，检查一下网络再刷新。</div>
+
+<script>
+// ---- 纯函数（测试会把这一段抽出来真跑）----
+// 比例参考虚拟形象：头明显比身体小，最宽在下半身肚子一带。
+function pearScale(t) {
+  const widestAt = 0.27;
+  const spread = 0.31;
+  const d = (t - widestAt) / spread;
+  return 0.44 + 0.68 * Math.exp(-(d * d) / 2);
+}
+function mirrorX(pos) { return { x: -pos.x, y: pos.y, z: pos.z }; }
+const PARTS = {
+  eye:   { x: 0.25, y: 1.04, z: 0.46 },
+  mouth: { x: 0.00, y: 0.74, z: 0.54 },
+  hand:  { x: 0.52, y: -0.28, z: 0.90 },
+  leg:   { x: 0.38, y: -1.22, z: 0.16 },
+  foot:  { x: 0.42, y: -1.46, z: 0.46 },
+};
+
+// 关键帧动画的核心：一张"时刻表"。每一行是一个关键姿势，
+// t 是整段大笑的进度（0 开始、1 结束），其余是这一刻的姿势数值：
+// headTilt 头后仰角度（负数=往后仰）、mouthOpen 张嘴程度 0..1、
+// eyeSquint 眯眼程度 0..1、bodySquash 身体压扁程度 0..1。
+const LAUGH_KEYS = [
+  { t: 0.00, headTilt:  0.00, mouthOpen: 0.0, eyeSquint: 0.0, bodySquash: 0.00 },
+  { t: 0.14, headTilt: -0.55, mouthOpen: 1.0, eyeSquint: 0.8, bodySquash: 0.05 },
+  { t: 0.72, headTilt: -0.48, mouthOpen: 0.9, eyeSquint: 0.9, bodySquash: 0.06 },
+  { t: 0.88, headTilt: -0.12, mouthOpen: 0.25, eyeSquint: 0.3, bodySquash: 0.02 },
+  { t: 1.00, headTilt:  0.00, mouthOpen: 0.0, eyeSquint: 0.0, bodySquash: 0.00 },
+];
+// 缓动：让动作起步和收尾都慢一点、中间快，不像机器人匀速挪。
+function easeInOut(u) { return u * u * (3 - 2 * u); }
+// 给任意进度 t，算出这一刻的姿势：在相邻两个关键帧之间按缓动插值
+//（插值 = 两个数值之间按比例取中间值）。抱肚抖动单独叠加：
+// 只在大笑中段（进度 0.14..0.72）用正弦波快速上下抖，幅度两头渐入渐出。
+function laughPose(t) {
+  const tc = Math.min(1, Math.max(0, t));
+  let a = LAUGH_KEYS[0], b = LAUGH_KEYS[LAUGH_KEYS.length - 1];
+  for (let i = 0; i < LAUGH_KEYS.length - 1; i++) {
+    if (tc >= LAUGH_KEYS[i].t && tc <= LAUGH_KEYS[i + 1].t) {
+      a = LAUGH_KEYS[i]; b = LAUGH_KEYS[i + 1]; break;
+    }
+  }
+  const span = b.t - a.t;
+  const u = span === 0 ? 0 : easeInOut((tc - a.t) / span);
+  const mix = (k) => a[k] + (b[k] - a[k]) * u;
+  let shake = 0;
+  if (tc > 0.14 && tc < 0.72) {
+    const env = Math.sin(Math.PI * (tc - 0.14) / 0.58); // 两头小、中间大
+    shake = Math.sin(tc * Math.PI * 22) * 0.035 * env;  // 约 6 下抖动
+  }
+  return {
+    headTilt: mix('headTilt'),
+    mouthOpen: mix('mouthOpen'),
+    eyeSquint: mix('eyeSquint'),
+    bodySquash: mix('bodySquash'),
+    shake: shake,
+  };
+}
+// ---- 纯函数结束 ----
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+const stage = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xe9e7e2);
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+camera.position.set(0, 0.35, 7.6);
+camera.lookAt(0, 0.1, 0);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0xcfc4a8, 0.85));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(3.5, 5, 4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+scene.add(sun);
+const rim = new THREE.PointLight(0xffe9b0, 12);
+rim.position.set(-4, 2.5, -3.5);
+scene.add(rim);
+
+function makePearBody() {
+  const geo = new THREE.SphereGeometry(1, 64, 48);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const t = (y + 1) / 2;
+    const s = pearScale(t);
+    let ny = y * 1.52;
+    if (ny < -1.40) ny = -1.40;
+    pos.setXYZ(i, x * s, ny, z * s * 0.92);
+  }
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    color: 0xf2c230, roughness: 0.55, metalness: 0.0,
+  }));
+  mesh.castShadow = true;
+  return mesh;
+}
+
+function makeBelly() {
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 48, 32),
+    new THREE.MeshStandardMaterial({ color: 0xf6e3b4, roughness: 0.65 }));
+  mesh.scale.set(0.57, 0.90, 0.42);
+  mesh.position.set(0, -0.30, 0.72);
+  mesh.rotation.x = -0.10;
+  mesh.castShadow = true;
+  return mesh;
+}
+
+function makeEye(side) {
+  const eye = new THREE.Group();
+  const green = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 32, 24),
+    new THREE.MeshStandardMaterial({ color: 0x3d9b4f, roughness: 0.25 }));
+  green.scale.set(1, 1.15, 0.55);
+  const pupil = new THREE.Mesh(
+    new THREE.SphereGeometry(0.068, 24, 18),
+    new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.2 }));
+  pupil.position.z = 0.07;
+  const shine = new THREE.Mesh(
+    new THREE.SphereGeometry(0.022, 12, 10),
+    new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  shine.position.set(0.035, 0.05, 0.115);
+  eye.add(green, pupil, shine);
+  const p = side > 0 ? PARTS.eye : mirrorX(PARTS.eye);
+  eye.position.set(p.x, p.y, p.z);
+  eye.rotation.y = side * 0.35;
+  return eye;
+}
+
+// 嘴巴两件套，叠在同一位置靠缩放切换：
+// 待机是微笑弧线（半个圆环），大笑是张开的大嘴（深色椭圆+白牙+舌头）。
+// 张嘴程度 mouthOpen 从 0 到 1：弧线缩没、大嘴长出来。
+function makeMouth() {
+  const mouth = new THREE.Group();
+  // 微笑弧线：圆环只取一段弧（TorusGeometry 的 arc 参数），
+  // 转到下半圈就是一张笑脸的嘴。
+  const smile = new THREE.Mesh(
+    new THREE.TorusGeometry(0.13, 0.018, 12, 32, Math.PI * 0.85),
+    new THREE.MeshStandardMaterial({ color: 0x8a5a1d, roughness: 0.5 }));
+  smile.rotation.z = Math.PI * 1.075; // 把弧段转到正下方
+  smile.scale.set(1, 0.75, 0.5);
+  // 张开的大嘴：深红椭圆做口腔，上沿一排白牙，下方粉舌头
+  const open = new THREE.Group();
+  const cavity = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 32, 24),
+    new THREE.MeshStandardMaterial({ color: 0x6e1f1f, roughness: 0.7 }));
+  cavity.scale.set(0.20, 0.16, 0.06);
+  const teeth = new THREE.Mesh(
+    new THREE.BoxGeometry(0.26, 0.07, 0.03),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 }));
+  teeth.position.set(0, 0.095, 0.045);
+  const tongue = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 24, 16),
+    new THREE.MeshStandardMaterial({ color: 0xe77a8a, roughness: 0.6 }));
+  tongue.scale.set(0.12, 0.055, 0.04);
+  tongue.position.set(0, -0.085, 0.04);
+  open.add(cavity, teeth, tongue);
+  open.scale.setScalar(0.001); // 待机时藏起来
+  mouth.add(smile, open);
+  mouth.position.set(PARTS.mouth.x, PARTS.mouth.y, PARTS.mouth.z);
+  mouth.rotation.x = 0.15;
+  return { mouth, smile, open };
+}
+
+function makeArm(side) {
+  const arm = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.10, 0.44, 8, 20),
+    new THREE.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.55 }));
+  const p = side > 0 ? PARTS.hand : mirrorX(PARTS.hand);
+  arm.position.set(p.x, p.y, p.z);
+  arm.rotation.z = side * 0.85;
+  arm.rotation.x = -0.25;
+  arm.castShadow = true;
+  return arm;
+}
+
+function makeFoot(side) {
+  const foot = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 32, 20),
+    new THREE.MeshStandardMaterial({ color: 0x8a6d3b, roughness: 0.65 }));
+  foot.scale.set(0.27, 0.10, 0.45);
+  const p = side > 0 ? PARTS.foot : mirrorX(PARTS.foot);
+  foot.position.set(p.x, p.y, p.z);
+  foot.castShadow = true;
+  return foot;
+}
+
+// 分组是这一课的骨架（还没上真骨骼，先用组代替）：
+// frog 大组管朝向；bodyGroup 管身体压扁抖动；faceGroup 的转轴放在
+// 脖子高度（y=0.55），眼睛嘴巴装进去并减去转轴偏移，
+// 这样转 faceGroup 就是"头绕脖子后仰"，而不是整张脸绕原点转圈。
+const frog = new THREE.Group();
+const bodyGroup = new THREE.Group();
+bodyGroup.add(makePearBody());
+bodyGroup.add(makeBelly());
+const arms = [makeArm(1), makeArm(-1)];
+arms.forEach((a) => bodyGroup.add(a));
+// 短粗的腿（虚拟形象里腿不长、脚大而扁往前伸）
+for (const side of [1, -1]) {
+  const leg = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.17, 0.26, 8, 20),
+    new THREE.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.55 }));
+  const lp = side > 0 ? PARTS.leg : mirrorX(PARTS.leg);
+  leg.position.set(lp.x, lp.y, lp.z);
+  leg.castShadow = true;
+  bodyGroup.add(leg);
+}
+bodyGroup.add(makeFoot(1));
+bodyGroup.add(makeFoot(-1));
+
+const faceGroup = new THREE.Group();
+const NECK_Y = 0.55;
+faceGroup.position.y = NECK_Y;
+const eyes = [makeEye(1), makeEye(-1)];
+eyes.forEach((e) => { e.position.y -= NECK_Y; faceGroup.add(e); });
+const { mouth, smile, open } = makeMouth();
+mouth.position.y -= NECK_Y;
+faceGroup.add(mouth);
+
+frog.add(bodyGroup);
+frog.add(faceGroup);
+frog.rotation.y = -Math.PI / 4; // 初始侧身约 45 度
+scene.add(frog);
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(20, 20),
+  new THREE.ShadowMaterial({ opacity: 0.18 }),
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -1.55;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// 大笑动画状态：laughStart 为 null 表示待机（完全不动）。
+// 点身体 -> 记下开始时刻；每帧按进度查 laughPose 摆姿势；
+// 进度到 1 自动回到待机。笑的过程中再点不重复触发。
+const LAUGH_MS = 2200;
+let laughStart = null;
+function applyPose(pose) {
+  faceGroup.rotation.x = pose.headTilt;                 // 头后仰
+  eyes.forEach((e) => { e.scale.y = 1 - pose.eyeSquint * 0.75; }); // 眯眼
+  open.scale.setScalar(Math.max(0.001, pose.mouthOpen)); // 张大嘴
+  const s = 1 - pose.mouthOpen;
+  smile.scale.set(Math.max(0.001, s), Math.max(0.001, 0.75 * s), 0.5);
+  bodyGroup.scale.y = 1 - pose.bodySquash;               // 身体压扁一点
+  bodyGroup.scale.x = 1 + pose.bodySquash * 0.6;         // 压扁就横向鼓（体积守恒感）
+  bodyGroup.position.y = pose.shake;                     // 抱肚抖动
+  arms.forEach((a, i) => {                               // 手跟着抖、抱得更紧
+    a.position.y = PARTS.hand.y + pose.shake * 1.6;
+    a.rotation.z = (i === 0 ? 1 : -1) * (0.85 + pose.mouthOpen * 0.15);
+  });
+}
+applyPose(laughPose(0));
+
+// 点击 vs 拖动：按下记位置，抬起时移动不到 8 像素才算"点"，
+// 拖远了是转视角。用射线（从相机穿过点击点的一条线）检测
+// 是不是真的点在蛙身上，点空白不笑。
+const raycaster = new THREE.Raycaster();
+let dragging = false, lastX = 0, lastY = 0, downX = 0, downY = 0;
+stage.addEventListener('pointerdown', (e) => {
+  dragging = true; lastX = downX = e.clientX; lastY = downY = e.clientY;
+  stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  frog.rotation.y += (e.clientX - lastX) * 0.01;
+  frog.rotation.x = THREE.MathUtils.clamp(
+    frog.rotation.x + (e.clientY - lastY) * 0.005, -0.35, 0.35);
+  lastX = e.clientX; lastY = e.clientY;
+});
+stage.addEventListener('pointerup', (e) => {
+  dragging = false;
+  const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+  if (moved > 8 || laughStart !== null) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  const ndc = new THREE.Vector2(
+    ((e.clientX - rect.left) / rect.width) * 2 - 1,
+    -((e.clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  if (raycaster.intersectObject(frog, true).length > 0) {
+    laughStart = performance.now();
+  }
+});
+stage.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  camera.position.z = THREE.MathUtils.clamp(
+    camera.position.z + Math.sign(e.deltaY) * 0.5, 4.5, 11);
+}, { passive: false });
+stage.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft') frog.rotation.y -= 0.15;
+  if (e.key === 'ArrowRight') frog.rotation.y += 0.15;
+  if ((e.key === ' ' || e.key === 'Enter') && laughStart === null) {
+    laughStart = performance.now();
+  }
+});
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+renderer.setAnimationLoop(() => {
+  if (laughStart !== null) {
+    const t = (performance.now() - laughStart) / LAUGH_MS;
+    if (t >= 1) { laughStart = null; applyPose(laughPose(0)); }
+    else applyPose(laughPose(t));
+  }
+  renderer.render(scene, camera);
+});
+</script>
+<script>
+  setTimeout(() => {
+    if (!document.querySelector('#stage canvas')) {
+      document.getElementById('fallback').style.display = 'block';
+    }
+  }, 6000);
+</script>
+</body>
+</html>
