@@ -30,15 +30,15 @@ function pearScale(t) {
   const widestAt = 0.27;
   const spread = 0.31;
   const d = (t - widestAt) / spread;
-  return 0.44 + 0.68 * Math.exp(-(d * d) / 2);
+  return 0.62 + 0.52 * Math.exp(-(d * d) / 2);
 }
 function mirrorX(pos) { return { x: -pos.x, y: pos.y, z: pos.z }; }
 const PARTS = {
-  eye:   { x: 0.25, y: 1.04, z: 0.46 },
-  mouth: { x: 0.00, y: 0.74, z: 0.54 },
+  eye:   { x: 0.30, y: 1.02, z: 0.42 },
+  mouth: { x: 0.00, y: 0.80, z: 0.56 },
   hand:  { x: 0.52, y: -0.28, z: 0.90 },
-  leg:   { x: 0.38, y: -1.22, z: 0.16 },
-  foot:  { x: 0.42, y: -1.46, z: 0.46 },
+  leg:   { x: 0.34, y: -1.30, z: 0.10 },
+  foot:  { x: 0.36, y: -1.52, z: 0.38 },
 };
 
 // 关键帧动画的核心：一张"时刻表"。每一行是一个关键姿势，
@@ -117,7 +117,7 @@ function makePearBody() {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
     const t = (y + 1) / 2;
     const s = pearScale(t);
-    let ny = y * 1.52;
+    let ny = y * 1.38;
     if (ny < -1.40) ny = -1.40;
     pos.setXYZ(i, x * s, ny, z * s * 0.92);
   }
@@ -198,7 +198,7 @@ function makeMouth() {
 
 function makeArm(side) {
   const arm = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.10, 0.44, 8, 20),
+    new THREE.CapsuleGeometry(0.09, 0.58, 8, 20),
     new THREE.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.55 }));
   const p = side > 0 ? PARTS.hand : mirrorX(PARTS.hand);
   arm.position.set(p.x, p.y, p.z);
@@ -212,7 +212,7 @@ function makeFoot(side) {
   const foot = new THREE.Mesh(
     new THREE.SphereGeometry(1, 32, 20),
     new THREE.MeshStandardMaterial({ color: 0x8a6d3b, roughness: 0.65 }));
-  foot.scale.set(0.27, 0.10, 0.45);
+  foot.scale.set(0.20, 0.07, 0.42);
   const p = side > 0 ? PARTS.foot : mirrorX(PARTS.foot);
   foot.position.set(p.x, p.y, p.z);
   foot.castShadow = true;
@@ -232,7 +232,7 @@ arms.forEach((a) => bodyGroup.add(a));
 // 短粗的腿（虚拟形象里腿不长、脚大而扁往前伸）
 for (const side of [1, -1]) {
   const leg = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.17, 0.26, 8, 20),
+    new THREE.CapsuleGeometry(0.13, 0.42, 8, 20),
     new THREE.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.55 }));
   const lp = side > 0 ? PARTS.leg : mirrorX(PARTS.leg);
   leg.position.set(lp.x, lp.y, lp.z);
