@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>奶蛙建模第 2 课：绿眼睛、短手摸肚皮、短脚</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;text-align:center;color:#333;background:#e9e7e2}
+  h1{font-size:18px;margin:14px 8px 4px}
+  p{margin:4px 12px 10px;color:#666;font-size:14px}
+  #stage{height:72vh;touch-action:none;cursor:grab}
+  #stage:active{cursor:grabbing}
+  canvas{display:block}
+  #fallback{display:none;margin:24px;color:#a33}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+</script>
+</head>
+<body>
+<h1>奶蛙建模第 2 课：绿眼睛、短手摸肚皮、短脚</h1>
+<p>拖动可以转着看，滚轮/双指可缩放。不拖就不动。这一课加上绿眼睛、摸肚皮的短手和短脚。</p>
+<div id="stage" tabindex="0" aria-label="3D 奶蛙，拖动旋转"></div>
+<div id="fallback">3D 库没加载出来，检查一下网络再刷新。</div>
+
+<script>
+// ---- 纯函数：梨形轮廓（测试会把这一段抽出来真跑）----
+// t 是高度位置：0 = 最底下，1 = 最顶上。
+// 返回这一层横截面要放大/缩小的倍数：下半身最宽、往上收窄成小头。
+function pearScale(t) {
+  const widestAt = 0.30;              // 最宽处在偏下的位置
+  const spread = 0.34;                // 宽窄变化的平缓程度
+  const d = (t - widestAt) / spread;
+  return 0.52 + 0.62 * Math.exp(-(d * d) / 2);
+}
+// 左右镜像：给右边零件的坐标，左边就是 x 取反，其余不变。
+// 眼睛、手、脚都成对出现，用这个保证左右对称，不用手写两遍数字。
+function mirrorX(pos) { return { x: -pos.x, y: pos.y, z: pos.z }; }
+// 零件位置表（右边一份，左边镜像生成）。y 越大越靠上，z 越大越靠正面。
+const PARTS = {
+  eye:  { x: 0.27, y: 0.92, z: 0.52 },   // 眼睛在小头上半部、正面
+  hand: { x: 0.42, y: -0.18, z: 0.95 },  // 手贴在肚皮表面
+  foot: { x: 0.45, y: -1.24, z: 0.42 },  // 脚在身体底部、略朝前
+};
+// ---- 纯函数结束 ----
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+const stage = document.getElementById('stage');
+
+// 1) 渲染器：负责把 3D 画到网页的画布上
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+stage.appendChild(renderer.domElement);
+
+// 2) 场景：所有东西都放进这个容器
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xe9e7e2);
+
+// 3) 相机：站在 z 轴正方向往原点看（+x 右、+y 上、+z 朝向看的人）
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+camera.position.set(0, 0.35, 7.2);
+camera.lookAt(0, 0.1, 0);
+
+// 4) 灯光：天光打底 + 主光造明暗和影子 + 背后补一盏勾边
+scene.add(new THREE.HemisphereLight(0xffffff, 0xcfc4a8, 0.85));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(3.5, 5, 4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+scene.add(sun);
+const rim = new THREE.PointLight(0xffe9b0, 12);
+rim.position.set(-4, 2.5, -3.5);
+scene.add(rim);
+
+// 5) 身体：从一个球开始，逐个顶点按高度改坐标，捏成梨形
+//    几何体 = 形状（顶点坐标），材质 = 表面怎么反光，合起来叫网格 Mesh
+function makePearBody() {
+  const geo = new THREE.SphereGeometry(1, 64, 48);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const t = (y + 1) / 2;                 // 高度归一化到 0..1
+    const s = pearScale(t);                // 这一层该多宽
+    let ny = y * 1.38;                     // 整体拉高
+    if (ny < -1.28) ny = -1.28;            // 底部压平一点，能站住
+    pos.setXYZ(i, x * s, ny, z * s * 0.92); // 前后略扁，不做正圆柱
+  }
+  geo.computeVertexNormals();              // 改完坐标要重算表面方向，光才对
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xf2c230, roughness: 0.55, metalness: 0.0,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+  return mesh;
+}
+
+// 6) 肚皮：一个压扁的球，贴在身体正面偏下
+function makeBelly() {
+  const geo = new THREE.SphereGeometry(1, 48, 32);
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xf6e3b4, roughness: 0.65, metalness: 0.0,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.scale.set(0.60, 0.76, 0.36);        // 宽、高、厚
+  mesh.position.set(0, -0.22, 0.74);       // 往正面（+z）推出来，鼓出身体表面
+  mesh.rotation.x = -0.10;                 // 上沿微微后仰贴合身体
+  mesh.castShadow = true;
+  return mesh;
+}
+
+// 7) 眼睛：绿眼珠球 + 黑瞳孔小球 + 白色高光点，三层叠出来才有神
+//    零件嵌套：眼组里装三层，挪眼组三层一起动（父子关系）
+function makeEye(side) {           // side: +1 右，-1 左
+  const eye = new THREE.Group();
+  const green = new THREE.Mesh(
+    new THREE.SphereGeometry(0.115, 32, 24),
+    new THREE.MeshStandardMaterial({ color: 0x3d9b4f, roughness: 0.25 }));
+  green.scale.set(1, 1.15, 0.55);  // 略竖的椭圆，压扁贴脸
+  const pupil = new THREE.Mesh(
+    new THREE.SphereGeometry(0.055, 24, 18),
+    new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.2 }));
+  pupil.position.z = 0.055;
+  const shine = new THREE.Mesh(
+    new THREE.SphereGeometry(0.022, 12, 10),
+    new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  shine.position.set(0.03, 0.045, 0.095);
+  eye.add(green, pupil, shine);
+  const p = side > 0 ? PARTS.eye : mirrorX(PARTS.eye);
+  eye.position.set(p.x, p.y, p.z);
+  eye.rotation.y = side * 0.35;    // 朝外微微转，贴合脸的弧度
+  return eye;
+}
+
+// 8) 短手：胶囊体（圆柱+两头半球）斜搭在肚皮上，像摸着肚子
+//    CapsuleGeometry(半径, 中段长)；旋转 z 把它从竖着掰斜
+function makeArm(side) {
+  const arm = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.11, 0.30, 8, 20),
+    new THREE.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.55 }));
+  const p = side > 0 ? PARTS.hand : mirrorX(PARTS.hand);
+  arm.position.set(p.x, p.y, p.z);
+  arm.rotation.z = side * 0.85;    // 上端靠身体外侧，下端搭向肚皮中间
+  arm.rotation.x = -0.25;
+  arm.castShadow = true;
+  return arm;
+}
+
+// 9) 短脚：压扁的球，露在身体底部前方
+function makeFoot(side) {
+  const foot = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 32, 20),
+    new THREE.MeshStandardMaterial({ color: 0xeab51f, roughness: 0.6 }));
+  foot.scale.set(0.24, 0.11, 0.34);
+  const p = side > 0 ? PARTS.foot : mirrorX(PARTS.foot);
+  foot.position.set(p.x, p.y, p.z);
+  foot.castShadow = true;
+  return foot;
+}
+
+// 10) 组：所有零件装进一个组，转组就是转整只蛙
+const frog = new THREE.Group();
+frog.add(makePearBody());
+frog.add(makeBelly());
+for (const side of [1, -1]) {
+  frog.add(makeEye(side));
+  frog.add(makeArm(side));
+  frog.add(makeFoot(side));
+}
+frog.rotation.y = -Math.PI / 4;            // 初始侧身约 45 度（目标待机姿态）
+scene.add(frog);
+
+// 地面：只接影子，不显形
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(20, 20),
+  new THREE.ShadowMaterial({ opacity: 0.18 }),
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -1.29;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// 8) 拖动旋转：不拖就不动（没有自动旋转动画）
+let dragging = false, lastX = 0, lastY = 0;
+stage.addEventListener('pointerdown', (e) => {
+  dragging = true; lastX = e.clientX; lastY = e.clientY;
+  stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  frog.rotation.y += (e.clientX - lastX) * 0.01;
+  frog.rotation.x = THREE.MathUtils.clamp(
+    frog.rotation.x + (e.clientY - lastY) * 0.005, -0.35, 0.35);
+  lastX = e.clientX; lastY = e.clientY;
+});
+stage.addEventListener('pointerup', () => { dragging = false; });
+stage.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  camera.position.z = THREE.MathUtils.clamp(
+    camera.position.z + Math.sign(e.deltaY) * 0.5, 4.5, 11);
+}, { passive: false });
+stage.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft') frog.rotation.y -= 0.15;
+  if (e.key === 'ArrowRight') frog.rotation.y += 0.15;
+});
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+renderer.setAnimationLoop(() => renderer.render(scene, camera));
+</script>
+<script>
+  // 模块脚本加载失败时（比如 CDN 被挡）给个说法，不留白屏
+  setTimeout(() => {
+    if (!document.querySelector('#stage canvas')) {
+      document.getElementById('fallback').style.display = 'block';
+    }
+  }, 6000);
+</script>
+</body>
+</html>
