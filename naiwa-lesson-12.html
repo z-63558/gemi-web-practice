@@ -12,9 +12,6 @@
   canvas{display:block}
   #fallback{display:none;margin:24px;color:#a33}
 </style>
-<script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
-</script>
 </head>
 <body>
 <h1>奶蛙建模第 12 课：沿曲线扫掠的真环抱手臂</h1>
@@ -466,7 +463,7 @@ function brownGradient(t) {
 </script>
 
 <script type="module">
-import * as THREE from 'three';
+import * as THREE from './three.module.js'; // 同仓库本地库，微信里不依赖外网CDN
 
 const stage = document.getElementById('stage');
 let renderer;
