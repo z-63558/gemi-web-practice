@@ -400,10 +400,12 @@ const capsuleBetween = (mat, from, to, r) => {
   return m;
 };
 
+const stretchGroup = new THREE.Group(); // 屏幕方向单侧拉伸（不随视角转）
 const root = new THREE.Group();      // 转视角
 const frog = new THREE.Group();      // 大笑后仰/抖动
 root.add(frog);
-scene.add(root);
+stretchGroup.add(root);
+scene.add(stretchGroup);
 
 // 身体：细分轮廓（192 点）绕轴 160 段车削，头身一体无脖子；
 // 法线不用 computeVertexNormals（极点/接缝处会跳变出折线和尖峰
@@ -630,8 +632,8 @@ stage.addEventListener('pointermove', (e) => {
   const dx = e.clientX - down.x, dy = e.clientY - down.y;
   if (down.onBody && Math.hypot(dx, dy) > 6) {
     stretch.active = true;
-    stretch.tx = Math.max(-0.45, Math.min(0.45, dx / 320));
-    stretch.ty = Math.max(-0.45, Math.min(0.45, -dy / 320));
+    stretch.tx = Math.max(-0.5, Math.min(0.5, dx / 240));
+    stretch.ty = Math.max(-0.5, Math.min(0.5, -dy / 240));
   } else if (!down.onBody) {
     yaw = down.yaw + dx * 0.008;
     pitch = Math.max(-0.7, Math.min(0.7, down.pitch + dy * 0.006));
@@ -654,14 +656,16 @@ let lastFrame = 0;
 function applyStretch(now) {
   const dt = lastFrame ? Math.min((now - lastFrame) / 1000, 1 / 30) : 1 / 60;
   lastFrame = now;
-  const k = stretch.active ? 260 : 140, d = stretch.active ? 22 : 7;
+  const k = stretch.active ? 340 : 150, d = stretch.active ? 26 : 6.5;
   stretch.vx += (-k * (stretch.x - stretch.tx) - d * stretch.vx) * dt;
   stretch.vy += (-k * (stretch.y - stretch.ty) - d * stretch.vy) * dt;
   stretch.x += stretch.vx * dt;
   stretch.y += stretch.vy * dt;
-  frog.scale.set(1 + stretch.x, 1 + stretch.y, 1);
-  frog.position.x = stretch.x * 1.02;
-  frog.position.y = stretch.y * 1.25 + poseY;
+  const ax = Math.abs(stretch.x), ay = Math.abs(stretch.y);
+  stretchGroup.scale.set(Math.max(0.82, 1 + ax - 0.15 * ay), Math.max(0.82, 1 + ay - 0.15 * ax), 1);
+  stretchGroup.position.x = stretch.x * 1.02;
+  stretchGroup.position.y = stretch.y * 1.25;
+  frog.position.y = poseY;
 }
 stage.addEventListener('wheel', (e) => {
   e.preventDefault();
