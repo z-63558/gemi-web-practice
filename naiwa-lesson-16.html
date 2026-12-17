@@ -1,0 +1,1483 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>奶蛙建模第 16 课：材质精修（哑光黏土）</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;text-align:center;color:#333;background:#e6e4df}
+  h1{font-size:18px;margin:14px 8px 4px}
+  p{margin:4px 12px 10px;color:#666;font-size:14px}
+  #stage{height:72vh;touch-action:none;cursor:grab}
+  canvas{display:block}
+  #fallback{display:none;margin:24px;color:#a33}
+</style>
+</head>
+<body>
+<h1>奶蛙建模第 16 课：材质精修（哑光黏土）</h1>
+<p>这一课只改材质、颜色和光，不动任何几何：对照参考图，奶蛙是柔和哑光的黏土感——暖黄不艳、腹部米黄和身体对比低、手脚是橄榄棕不是巧克力棕、表面几乎看不到颗粒、光是柔和的影棚光。旧版的问题：凹凸太重像砂纸、颜色太艳太橙、四盏灯一起打把黄色冲爆、没有色调映射明暗生硬。新版：凹凸降到原来的零头、皮肤明暗起伏减半、粗糙度保持哑光但留一点柔光、身体改不那么橙的暖黄、腹部米黄压深一点降低对比、手脚改橄榄棕、灯光减弱改暖、加上 ACES 色调映射让明暗过渡像照片。身体轮廓、腹部贴面、双臂环抱、腿脚、眼睛鸟喙、拖拽拉伸、点大笑、拖空白旋转都不动。点身体仰头大笑，拖身体单侧拉伸，拖空白旋转，滚轮缩放。</p>
+<p><button id="btnOldMat" type="button">旧材质（第 15 课）</button> <button id="btnNewMat" type="button">新材质（哑光黏土精修）</button></p>
+
+<div id="stage" tabindex="0" aria-label="3D 奶蛙，点击大笑，拖动旋转"></div>
+<div id="fallback">3D 库没加载出来，检查一下网络再刷新。</div>
+
+<script>
+// ---- 纯函数（测试会把这一段抽出来真跑）----
+// ---- 第 9 课：纵向椭圆梨形轮廓（纯函数，测试真跑）----
+// 第三轮要求：当前身体太球形化（第 8 课高/宽约 0.90），要改成
+// 纵向椭圆梨形——上半收窄、下半渐宽、整体适当拉长，不靠单纯
+// 放大增胖。这课只改轮廓这一个结构：材质、眼睛设计不动，腹部
+// 贴面和真环抱手臂排在后面两课。
+// 做法不是把旧身体整体拉高（那会把肚子、脸一起拉变形），而是
+// 重新排笼子控制点：高度从 2.17 拉到 2.58，最宽从 1.20 收
+// 到约 1.06，高/宽约 1.22；最宽点下移到全高约 32% 处（下半
+// 渐宽），上部 3/4 高处半径只有最宽的约 0.72（上半明显收
+// 窄），头顶仍是圆弧穹顶、过最宽处半径一路变小、无脖子。
+// 旧笼子保留作对比开关，一键看球形和纵向梨形的差别。
+const OLD_CAGE = [
+  [-1.04, 0.00], [-1.01, 0.58], [-0.88, 0.90], [-0.62, 1.11],
+  [-0.30, 1.21], [ 0.02, 1.19], [ 0.34, 1.09], [ 0.62, 0.93],
+  [ 0.85, 0.71], [ 1.00, 0.46], [ 1.09, 0.21], [ 1.13, 0.00],
+];
+const PEAR_CAGE = [
+  [-1.22, 0.00], [-1.18, 0.55], [-1.02, 0.86], [-0.74, 1.02],
+  [-0.40, 1.07], [ 0.00, 1.02], [ 0.38, 0.91], [ 0.72, 0.75],
+  [ 1.00, 0.59], [ 1.20, 0.41], [ 1.32, 0.19], [ 1.36, 0.00],
+];
+// Chaikin 切角细分：每条边 p->q 生成 Q=3/4p+1/4q、R=1/4p+3/4q，
+// 首尾端点保留。迭代一次点数约翻倍、最大转角约减半。
+function chaikinSubdivide(points, iterations) {
+  let pts = points.map((p) => [p[0], p[1]]);
+  for (let it = 0; it < iterations; it++) {
+    const out = [pts[0]];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [y0, r0] = pts[i], [y1, r1] = pts[i + 1];
+      out.push([0.75 * y0 + 0.25 * y1, 0.75 * r0 + 0.25 * r1]);
+      out.push([0.25 * y0 + 0.75 * y1, 0.25 * r0 + 0.75 * r1]);
+    }
+    out.push(pts[pts.length - 1]);
+    pts = out;
+  }
+  return pts;
+}
+// 相邻两段轮廓之间的转角（度）：折面感就来自它，细分后应很小
+function maxTurnAngleDeg(points) {
+  let worst = 0;
+  for (let i = 1; i < points.length - 1; i++) {
+    const a = [points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]];
+    const b = [points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]];
+    const la = Math.hypot(a[0], a[1]), lb = Math.hypot(b[0], b[1]);
+    if (la < 1e-9 || lb < 1e-9) continue;
+    const cos = Math.min(1, Math.max(-1, (a[0] * b[0] + a[1] * b[1]) / (la * lb)));
+    worst = Math.max(worst, Math.acos(cos) * 180 / Math.PI);
+  }
+  return worst;
+}
+// 细分 4 次的正式轮廓（192 点，沿用第 8 课 Chaikin 细分 +
+// 解析法线）。切角会轻微"缩水"，笼子已预先放大一点补偿。
+const PEAR_PROFILE = chaikinSubdivide(PEAR_CAGE, 4);
+const OLD_PROFILE = chaikinSubdivide(OLD_CAGE, 4);
+// 轮廓体检：高/宽比（球形约 0.90、纵向梨形要 >1.1）、最宽点
+// 在全高的几分之几（下半渐宽要 <0.4）、上部 3/4 高处半径占
+// 最宽的比例（上窄要明显 <1）、过最宽处是否一路变小（无脖子）。
+function profileMetrics(profile) {
+  const widest = profile.reduce((a, q) => (q[1] > a[1] ? q : a));
+  const y0 = profile[0][0], h = profile[profile.length - 1][0] - y0;
+  const radiusAt = (y) => {
+    for (let i = 0; i < profile.length - 1; i++) {
+      if (y <= profile[i + 1][0]) {
+        const u = (y - profile[i][0]) / (profile[i + 1][0] - profile[i][0]);
+        return profile[i][1] + (profile[i + 1][1] - profile[i][1]) * u;
+      }
+    }
+    return 0;
+  };
+  let mono = true;
+  for (let i = 1; i < profile.length; i++) {
+    if (profile[i][0] > widest[0] && profile[i][1] > profile[i - 1][1] + 1e-9) mono = false;
+  }
+  return {
+    height: h, maxR: widest[1], ratio: h / (2 * widest[1]),
+    widestFrac: (widest[0] - y0) / h,
+    upperFrac: radiusAt(y0 + 0.75 * h) / widest[1],
+    lowerFrac: radiusAt(y0 + 0.25 * h) / widest[1],
+    monoAboveWidest: mono,
+  };
+}
+// 任意高度的身体半径（在细分轮廓上线性插值，点够密所以光滑）
+function pearRadius(y) {
+  const p = PEAR_PROFILE;
+  if (y <= p[0][0]) return p[0][1];
+  for (let i = 0; i < p.length - 1; i++) {
+    if (y <= p[i + 1][0]) {
+      const u = (y - p[i][0]) / (p[i + 1][0] - p[i][0]);
+      return p[i][1] + (p[i + 1][1] - p[i][1]) * u;
+    }
+  }
+  return p[p.length - 1][1];
+}
+// 轮廓在高度 y 处的解析法线 [径向分量, 竖直分量]：由轮廓切线
+// 旋转 90° 得到，连续变化。关键在极点：头顶法线=(0,1) 纯向上、
+// 底法线=(0,-1)，光照在极点平滑过渡，不会捏出尖峰高光。
+// computeVertexNormals 做不到这点——它按面平均，极点一圈退化
+// 三角形和车削接缝处重复顶点都会让法线跳变、明暗出折线。
+function profileNormal(y) {
+  const e = 0.01;
+  const dr = pearRadius(Math.min(1.36, y + e)) - pearRadius(Math.max(-1.22, y - e));
+  const dy = Math.min(1.36, y + e) - Math.max(-1.22, y - e);
+  // 切线 (dy, dr)（y-r 平面），法线取 ( -dr, dy ) 再归一化：
+  // 返回 [径向, 竖直]；头顶 dr 为大负数 -> 竖直分量占优 -> 向上
+  let nr = dy, ny = -dr;
+  const len = Math.hypot(nr, ny) || 1;
+  nr /= len; ny /= len;
+  if (y >= 1.35) return [0, 1];
+  if (y <= -1.21) return [0, -1];
+  return [nr, ny];
+}
+// 旧对称身体表面（第 9/10 课，保留作对比开关）
+function oldSurfaceZ(y, x) {
+  const r = pearRadius(y);
+  return Math.sqrt(Math.max(0, r * r - x * x)) * 0.90;
+}
+
+// ---- 第 11 课：非对称侧面轮廓（纯函数，测试真跑）----
+// 对照参考图（2026-12-17 子俊张发）：原图不是绕竖轴对称的梨形。
+// 脸/喙向左前突出，喉部下凹，胸腹向前大弧线凸出，背部从头顶
+// 向后下长斜坡连续到臀部；头部偏小靠前上，下半身收窄、腿较长。
+// 车削（Lathe）每一层都是正圆，前后必然一样，做不出这个侧面。
+// 新做法叫"截面放样"（loft）：沿高度排一串截面，每层截面有
+// 自己的半宽 rx、前半径 front、后半径 back、中心前后偏移 cz；
+// 层与层之间平滑插值，再绕一圈连成曲面。脊柱曲线就是 cz 随
+// 高度的变化：头顶 cz 靠前、臀部 cz 靠后，背部自然成长斜坡。
+// 每行：[y, rx, front, back, cz]
+const SECTIONS_OLD = [
+  [-1.28, 0.03, 0.03, 0.03, -0.04],
+  [-1.26, 0.24, 0.22, 0.25, -0.04],
+  [-1.20, 0.44, 0.40, 0.46, -0.03],
+  [-1.02, 0.74, 0.66, 0.74,  0.00],
+  [-0.72, 0.94, 0.90, 0.82,  0.02],
+  [-0.36, 0.98, 0.99, 0.80,  0.04],
+  [ 0.00, 0.92, 0.94, 0.76,  0.04],
+  [ 0.34, 0.82, 0.77, 0.70,  0.04],
+  [ 0.58, 0.70, 0.60, 0.65,  0.07],
+  [ 0.84, 0.60, 0.62, 0.60,  0.11],
+  [ 1.08, 0.53, 0.55, 0.52,  0.14],
+  [ 1.28, 0.46, 0.47, 0.42,  0.15],
+  [ 1.44, 0.29, 0.30, 0.26,  0.15],
+  [ 1.50, 0.16, 0.17, 0.15,  0.14],
+  [ 1.54, 0.03, 0.03, 0.03,  0.14],
+];
+// ---- 第 13 课：头部缩小 + 头身过渡（纯函数，测试真跑）----
+// 子俊张反馈（11:56 + 12:10）：头部再小一点、眼距近一点、
+// 头身连接过渡再流畅。只改 y>=0.58 的头部截面，胸以下基本一字
+// 不动，胸部 0.34 层半宽只收 0.02 帮过渡（腹部/手臂/腿脚
+// 的表面坐标基本不受影响）。
+// 三个要点：
+// 1) 头小要宽高一起收：眼高处半宽 0.55->0.49、头顶 1.54->
+//    1.45。只收窄不降高，头会变成尖锥（第一版实测犯过，
+//    渲染自查抓出来改掉的）。
+// 2) 头顶加密截面排成椭圆穹顶：旧版 1.28->1.44 一步收掉
+//    0.17，斜率突变出折角；新版 1.12/1.24/1.34/1.41 四层
+//    渐收，轮廓转角从约 22° 降到约 9°，圆弧不是尖顶。
+// 3) 过渡加中间层：胸(0.34)->喉(0.58)->脸(0.88) 之间插入
+//    0.74 层，半宽收窄斜率一路渐变，没有一处台阶或脖子感；
+//    喉部 front 仍下凹、脸部 front 仍前凸，侧面轮廓保留。
+const SECTIONS = [
+  [-1.28, 0.03, 0.03, 0.03, -0.04],
+  [-1.26, 0.24, 0.22, 0.25, -0.04],
+  [-1.20, 0.44, 0.40, 0.46, -0.03],
+  [-1.02, 0.74, 0.66, 0.74,  0.00],
+  [-0.72, 0.94, 0.90, 0.82,  0.02],
+  [-0.36, 0.98, 0.99, 0.80,  0.04],
+  [ 0.00, 0.92, 0.94, 0.76,  0.04],
+  [ 0.34, 0.80, 0.77, 0.70,  0.04],
+  [ 0.58, 0.67, 0.58, 0.62,  0.07],
+  [ 0.74, 0.59, 0.53, 0.56,  0.09],
+  [ 0.88, 0.53, 0.55, 0.50,  0.12],
+  [ 1.00, 0.49, 0.51, 0.46,  0.135],
+  [ 1.12, 0.44, 0.45, 0.41,  0.145],
+  [ 1.24, 0.36, 0.37, 0.33,  0.15],
+  [ 1.34, 0.25, 0.26, 0.23,  0.15],
+  [ 1.41, 0.13, 0.14, 0.12,  0.145],
+  [ 1.45, 0.03, 0.03, 0.03,  0.14],
+];
+// 眼距拉近：眼心横向偏移 0.30->0.23（眼距 0.60->0.46，近
+// 约两成三），眼睛大小不变；眼高随头顶降低 1.02->0.98。
+const EYE_OLD = { x: 0.30, y: 1.02 };
+const EYE = { x: 0.23, y: 0.98 };
+// Catmull-Rom 平滑插值取任意高度的截面（端点钳制），曲线过每个
+// 控制截面且斜率连续，不会出现层与层之间的折线
+function sectionAt(y, sections = SECTIONS) {
+  const S = sections;
+  if (y <= S[0][0]) return S[0].slice();
+  if (y >= S[S.length - 1][0]) return S[S.length - 1].slice();
+  let i = 0;
+  while (y > S[i + 1][0]) i++;
+  const p0 = S[Math.max(0, i - 1)], p1 = S[i], p2 = S[i + 1];
+  const p3 = S[Math.min(S.length - 1, i + 2)];
+  const u = (y - p1[0]) / (p2[0] - p1[0]);
+  const out = [y];
+  for (let k = 1; k < 5; k++) {
+    const v = 0.5 * ((2 * p1[k]) + (-p0[k] + p2[k]) * u
+      + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * u * u
+      + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * u * u * u);
+    out.push(Math.max(0.02, v));
+  }
+  out[4] = 0.5 * ((2 * p1[4]) + (-p0[4] + p2[4]) * u
+    + (2 * p0[4] - 5 * p1[4] + 4 * p2[4] - p3[4]) * u * u
+    + (-p0[4] + 3 * p1[4] - 3 * p2[4] + p3[4]) * u * u * u);
+  return out;
+}
+// 一层截面绕一圈的点：phi=0 正前、phi=pi 正后。
+// z 用 front/back 的平滑混合 (avg + diff/2*cos) 乘 cos，前后
+// 半径不同但整圈是光滑多项式，侧面没有折角；x=rx*sin。
+function sectionPoint(y, phi, sections = SECTIONS) {
+  const [, rx, front, back, cz] = sectionAt(y, sections);
+  const c = Math.cos(phi);
+  const rz = (front + back) / 2 + (front - back) / 2 * c;
+  return [rx * Math.sin(phi), y, cz + rz * c];
+}
+// 侧面轮廓：每个高度最前点 z 与最后点 z（参考图就是看这条线）
+function sideProfile(y, sections = SECTIONS) {
+  const [, , front, back, cz] = sectionAt(y, sections);
+  return { frontZ: cz + front, backZ: cz - back, cz };
+}
+// 身体正面表面在高度 y、横向偏移 x 处的 z（腹部/五官贴放用）
+function surfaceZ(y, x, sections = SECTIONS) {
+  const [, rx, front, , cz] = sectionAt(y, sections);
+  const q = Math.max(0, 1 - (x / Math.max(rx, 0.02)) ** 2);
+  return cz + front * Math.sqrt(q);
+}
+// 非对称体检：胸腹前凸、喉部下凹、背长斜坡、头靠前
+function asymmetryMetrics() {
+  const belly = sideProfile(-0.36), chest = sideProfile(0.34);
+  const throat = sideProfile(0.74), face = sideProfile(0.88);
+  const hip = sideProfile(-0.72), top = sideProfile(1.34);
+  let backMono = true, prev = -Infinity;
+  for (let y = -0.72; y <= 1.34; y += 0.08) {
+    const b = sideProfile(y).backZ;
+    if (b < prev - 0.02) backMono = false; // 背线只许一路向前收
+    prev = b;
+  }
+  return {
+    bellyFront: belly.frontZ, throatFront: throat.frontZ,
+    chestFront: chest.frontZ, faceFront: face.frontZ,
+    throatDip: Math.min(chest.frontZ, face.frontZ) - throat.frontZ,
+    headForward: face.cz - hip.cz,
+    backSlope: top.backZ - hip.backZ, backMono,
+    frontBackDiff: belly.frontZ - Math.abs(belly.backZ),
+    height: SECTIONS[SECTIONS.length - 1][0] - SECTIONS[0][0],
+    maxWidth: 2 * Math.max(...SECTIONS.map((r) => r[1])),
+  };
+}
+
+// 头部体检：头宽/头高新旧对比、眼距、过渡光滑度（轮廓转角）、
+// 胸以下截面是否一字未动（保证腹部/手臂不受影响）
+function profileTurnDeg(sections, pick) {
+  let worst = 0;
+  const pts = [];
+  const yTop = sections[sections.length - 1][0] - 0.02;
+  for (let y = 0.2; y <= yTop; y += 0.02) pts.push([y, pick(sectionAt(y, sections))]);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = [pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]];
+    const b = [pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]];
+    const cos = Math.min(1, Math.max(-1,
+      (a[0] * b[0] + a[1] * b[1]) / (Math.hypot(...a) * Math.hypot(...b))));
+    worst = Math.max(worst, Math.acos(cos) * 180 / Math.PI);
+  }
+  return worst;
+}
+function headMetrics() {
+  const widthAt = (S, y) => 2 * sectionAt(y, S)[1];
+  let lowerSame = true;
+  for (let i = 0; i < 7; i++) {
+    if (JSON.stringify(SECTIONS[i]) !== JSON.stringify(SECTIONS_OLD[i])) lowerSame = false;
+  }
+  return {
+    headWidthOld: widthAt(SECTIONS_OLD, EYE_OLD.y),
+    headWidth: widthAt(SECTIONS, EYE.y),
+    topOld: SECTIONS_OLD[SECTIONS_OLD.length - 1][0],
+    top: SECTIONS[SECTIONS.length - 1][0],
+    eyeSpacingOld: 2 * EYE_OLD.x, eyeSpacing: 2 * EYE.x,
+    turnOld: profileTurnDeg(SECTIONS_OLD, (s) => s[1]),
+    turn: profileTurnDeg(SECTIONS, (s) => s[1]),
+    lowerBodyUnchanged: lowerSame,
+    eyeOnFace: EYE.x < sectionAt(EYE.y)[1],
+  };
+}
+
+// ---- 第 10 课：腹部贴面与边缘融合（纯函数，测试真跑）----
+// 第三轮第二项：腹部不能像独立圆形球体，要贴合身体表面做浅层
+// 曲面/颜色区域，面积适当缩小、外凸厚度大幅减少、边缘柔和。
+// 旧做法是压扁椭球（半宽 0.62、半高 0.68、厚 0.16）嵌进身体，
+// 交界是一条硬切线，所以看起来像贴上去的球。
+// 新做法：腹部是沿身体表面弯曲的曲面片——椭圆域内每个点先落到
+// 身体表面 surfaceZ(y,x)，再沿 z 抬起一点点 lift；lift 中心最
+// 大只有 0.028、到边缘收到 0.003 且斜率趋零（(1-r^2)^2 的导数
+// 在 r=1 处为 0），所以边缘和身体相切、没有台阶。再用顶点颜色
+// 把外圈 22% 从浅米黄渐变回身体金黄，硬边在颜色上也消失。
+// 面积：半宽 0.62->0.52、半高 0.68->0.58，约缩小三成，不再
+// 覆盖正面大部分。材质参数和眼睛这课都不动。
+const OLD_BELLY = { a: 0.62, b: 0.68, depth: 0.16, cy: -0.42 };
+const BELLY = { cy: -0.34, a: 0.56, b: 0.66, maxLift: 0.028,
+                edgeLift: 0.003, blendStart: 0.78 };
+function bellyLift(r) {
+  const q = 1 - Math.min(1, Math.max(0, r)) ** 2;
+  return BELLY.edgeLift + (BELLY.maxLift - BELLY.edgeLift) * q * q;
+}
+// 颜色混合：1=浅米黄（中心），0=身体金黄（边缘），外圈平滑过渡
+function bellyBlend(r) {
+  const t = Math.min(1, Math.max(0,
+    (r - BELLY.blendStart) / (1 - BELLY.blendStart)));
+  return 1 - t * t * (3 - 2 * t);
+}
+// 椭圆域极坐标 (r,theta) -> 身体表面上的腹部点
+function bellyPoint(r, theta) {
+  const x = BELLY.a * r * Math.cos(theta);
+  const y = BELLY.cy + BELLY.b * r * Math.sin(theta);
+  return [x, y, surfaceZ(y, x) + bellyLift(r)];
+}
+// 腹部体检：面积比、占正面宽/高比例、最大外凸、边缘台阶与斜率
+function bellyMetrics() {
+  const m = profileMetrics(PEAR_PROFILE);
+  let maxGap = 0, minGap = 1;
+  for (let i = 0; i <= 20; i++) for (let j = 0; j < 36; j++) {
+    const r = i / 20, th = j / 36 * Math.PI * 2;
+    const [x, y, z] = bellyPoint(r, th);
+    const gap = z - surfaceZ(y, x);
+    maxGap = Math.max(maxGap, gap); minGap = Math.min(minGap, gap);
+  }
+  return {
+    areaRatio: (BELLY.a * BELLY.b) / (OLD_BELLY.a * OLD_BELLY.b),
+    widthFrac: BELLY.a / m.maxR,          // 占身体最宽处的比例
+    heightFrac: (2 * BELLY.b) / m.height, // 占全高比例
+    maxGap, minGap,                       // 外凸厚度范围（贴面=都很小）
+    edgeBlend: bellyBlend(1), centerBlend: bellyBlend(0),
+    edgeSlope: Math.abs(bellyLift(1) - bellyLift(0.98)) / 0.02,
+    oldDepth: OLD_BELLY.depth,
+  };
+}
+
+// ---- 第 12 课：沿曲线扫掠的真环抱手臂（纯函数，测试真跑）----
+// 第三轮第三项：双臂真环抱——肩从两侧自然形成，上臂前弯，
+// 前臂沿腹部两侧向内延伸，双手从左右包住腹部，手掌贴合曲面，
+// 手指短粗圆润自然弯曲，不是挂在腹部上的独立零件。
+// 旧做法是一段直胶囊从肩斜插到肚皮前（capsuleBetween），中间
+// 没有肘、没有绕腹的弯，所以像搭上去的棍子。
+// 新做法叫"曲线扫掠"（sweep）：先定一条手臂中心线（控制点），
+// 用 Catmull-Rom 样条平滑成曲线，再让一个圆截面沿曲线移动、
+// 半径从肩到腕渐细，连成曲面。控制点按参考图排：肩埋进身体
+// 侧面（接缝藏在体内）、上臂贴身体向下、肘在腹部侧后方、
+// 前臂向前再向内绕、手腕落在腹面两侧。
+function armControlPoints(side) {
+  return [
+    [0.55 * side,  0.34, 0.10],  // 肩根埋进身体，连接无接缝
+    [0.74 * side,  0.22, 0.26],  // 肩头从身体侧面长出
+    [0.84 * side, -0.02, 0.44],  // 上臂贴身体侧面向下
+    [0.82 * side, -0.26, 0.68],  // 肘在腹部侧面，开始前弯
+    [0.70 * side, -0.34, 0.90],  // 前臂向前、向内绕腹
+    [0.58 * side, -0.36, 0.99],  // 手腕落到腹面两侧
+  ];
+}
+// Catmull-Rom 样条取曲线上 t 处点（端点钳制复制）
+function catmullRom3(points, t) {
+  const n = points.length - 1;
+  const u = Math.min(0.999999, Math.max(0, t)) * n;
+  const i = Math.floor(u), f = u - i;
+  const p0 = points[Math.max(0, i - 1)], p1 = points[i];
+  const p2 = points[Math.min(n, i + 1)], p3 = points[Math.min(n, i + 2)];
+  return [0, 1, 2].map((k) => 0.5 * ((2 * p1[k])
+    + (-p0[k] + p2[k]) * f
+    + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * f * f
+    + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * f * f * f));
+}
+function armCurvePoint(side, t) {
+  return catmullRom3(armControlPoints(side), t);
+}
+// 截面半径：肩粗 0.22、腕细 0.115，中间平滑渐细（不是等粗圆柱）
+function armRadius(t) {
+  const u = Math.min(1, Math.max(0, t));
+  return 0.22 - 0.105 * (u * u * (3 - 2 * u));
+}
+// 手掌中心：落在腹面，z 按身体表面算，保证贴合不悬空不深陷
+function handCenter(side) {
+  const x = 0.43 * side, y = -0.37;
+  return [x, y, surfaceZ(y, x) + 0.045];
+}
+// 手指中心线：从手掌朝身体中线方向伸，沿腹面弯曲贴合，
+// 每根手指的点都落在 surfaceZ 上方一点点（贴肚皮不穿模）
+function fingerCurvePoints(side, finger) {
+  const y0 = -0.28 - finger * 0.095;       // 三指上下排开
+  const pts = [];
+  for (let i = 0; i <= 3; i++) {
+    const x = side * (0.50 - i * 0.085);   // 朝中线伸
+    const y = y0 - i * 0.018;              // 指尖微微下弯
+    pts.push([x, y, surfaceZ(y, x) + 0.055 - i * 0.008]);
+  }
+  return pts;
+}
+// 环抱体检：肩埋入、肘在外侧、手腕向内收、手掌贴腹面、
+// 手指朝内、半径渐细、曲线光滑（最大转角小）
+function armMetrics() {
+  const side = 1;
+  const shoulder = armCurvePoint(side, 0.08);
+  const elbow = armCurvePoint(side, 0.62);
+  const wrist = armCurvePoint(side, 1);
+  const hand = handCenter(side);
+  const fingerTip = fingerCurvePoints(side, 1)[3];
+  let maxTurn = 0, prev = armCurvePoint(side, 0);
+  let prevDir = null;
+  for (let i = 1; i <= 60; i++) {
+    const q = armCurvePoint(side, i / 60);
+    const d = [q[0] - prev[0], q[1] - prev[1], q[2] - prev[2]];
+    const len = Math.hypot(...d) || 1;
+    const dir = d.map((v) => v / len);
+    if (prevDir) {
+      const cos = Math.min(1, Math.max(-1,
+        dir[0] * prevDir[0] + dir[1] * prevDir[1] + dir[2] * prevDir[2]));
+      maxTurn = Math.max(maxTurn, Math.acos(cos) * 180 / Math.PI);
+    }
+    prevDir = dir; prev = q;
+  }
+  return {
+    shoulderInside: Math.abs(shoulder[0]) < sectionAt(shoulder[1])[1],
+    elbowX: elbow[0], wristX: wrist[0],
+    wrapInward: elbow[0] - wrist[0],        // 前臂向内收的量（真环抱）
+    wristForward: wrist[2] - elbow[2],      // 前臂向前的量
+    handGap: hand[2] - surfaceZ(hand[1], hand[0]),
+    fingerInward: Math.abs(fingerCurvePoints(side, 1)[0][0]) - Math.abs(fingerTip[0]),
+    fingerGap: fingerTip[2] - surfaceZ(fingerTip[1], fingerTip[0]),
+    radiusShoulder: armRadius(0), radiusWrist: armRadius(1),
+    maxTurnDeg: maxTurn,
+  };
+}
+
+// 大笑关键帧：t 进度 0..1；tilt 后仰弧度、squint 眯眼 0..1、
+// mouth 张嘴 0..1、teeth 露牙 0..1、tongue 舌头 0..1、shake 抱肚抖幅度。
+const LAUGH_KEYS = [
+  { t: 0.00, tilt: 0.00, squint: 0.0, mouth: 0.0, teeth: 0.0, tongue: 0.0, shake: 0.00 },
+  { t: 0.16, tilt: 0.42, squint: 0.9, mouth: 1.0, teeth: 1.0, tongue: 0.7, shake: 0.05 },
+  { t: 0.70, tilt: 0.36, squint: 1.0, mouth: 0.92, teeth: 1.0, tongue: 1.0, shake: 0.06 },
+  { t: 0.88, tilt: 0.10, squint: 0.3, mouth: 0.25, teeth: 0.3, tongue: 0.1, shake: 0.01 },
+  { t: 1.00, tilt: 0.00, squint: 0.0, mouth: 0.0, teeth: 0.0, tongue: 0.0, shake: 0.00 },
+];
+function easeInOut(u) { return u * u * (3 - 2 * u); }
+function laughPose(t) {
+  const tc = Math.min(1, Math.max(0, t));
+  let a = LAUGH_KEYS[0], b = LAUGH_KEYS[LAUGH_KEYS.length - 1];
+  for (let i = 0; i < LAUGH_KEYS.length - 1; i++) {
+    if (tc >= LAUGH_KEYS[i].t && tc <= LAUGH_KEYS[i + 1].t) {
+      a = LAUGH_KEYS[i]; b = LAUGH_KEYS[i + 1]; break;
+    }
+  }
+  const u = easeInOut((tc - a.t) / (b.t - a.t));
+  const mix = (k) => a[k] + (b[k] - a[k]) * u;
+  // 抖动是高频正弦，幅度由关键帧的 shake 控制，两头自然渐入渐出
+  const jitter = Math.sin(tc * Math.PI * 26) * mix('shake');
+  return {
+    tilt: mix('tilt'), squint: mix('squint'), mouth: mix('mouth'),
+    teeth: mix('teeth'), tongue: mix('tongue'),
+    jitter: jitter, bellyPulse: 1 + Math.abs(jitter) * 1.6,
+  };
+}
+// 每只脚三趾的横向偏移（旧版对比用：三颗独立椭球趾）
+function toeOffsets() { return [-0.16, 0, 0.16]; }
+
+// ---- 第 14 课：短腿与宽厚三趾脚有机成型（纯函数，测试真跑）----
+// 只改腿脚，头部/眼距/腹部/手臂/材质参数全不动。对照参考图：
+// 大腿从身体下部自然长出、粗壮，往下连续渐细到窄脚踝（不是
+// 等粗圆柱）；脚长而扁、脚背从脚踝向脚尖斜下去，脚跟圆润；
+// 三趾是脚掌前缘的三个圆凸、趾间浅沟，脚趾与脚掌一整块融合
+// （旧版是椭球脚掌 + 三颗独立椭球趾，所以像香肠排列）；颜色
+// 从腿的金黄渐变到脚踝/脚尖深棕。
+// 腿：椭圆截面放样（和身体同一套 loft 思路）。每行截面
+// [y, 中心x偏移, 中心z, 半宽rx, 半深rz]，从大腿根（埋进身体）
+// 到脚踝（埋进脚掌）。rx!=rz 的椭圆截面 + 渐细，消圆柱感。
+const LEG_SECTIONS = [
+  [-0.90, 0.33, 0.00, 0.270, 0.250],  // 大腿根埋进身体，无接缝
+  [-1.08, 0.35, 0.02, 0.250, 0.230],
+  [-1.26, 0.38, 0.04, 0.205, 0.195],  // 大腿渐细
+  [-1.42, 0.405, 0.06, 0.160, 0.155],
+  [-1.56, 0.42, 0.08, 0.120, 0.120],  // 脚踝收窄
+  [-1.68, 0.42, 0.10, 0.098, 0.105],
+  [-1.76, 0.42, 0.11, 0.090, 0.100],  // 末端埋进脚掌里
+];
+// 平滑插值取腿截面（smoothstep 过每个控制截面，斜率不跳变）
+function legSectionAt(y) {
+  const S = LEG_SECTIONS;
+  if (y >= S[0][0]) return S[0].slice();
+  if (y <= S[S.length - 1][0]) return S[S.length - 1].slice();
+  let i = 0;
+  while (y < S[i + 1][0]) i++;
+  const u0 = (S[i][0] - y) / (S[i][0] - S[i + 1][0]);
+  const u = u0 * u0 * (3 - 2 * u0);
+  return S[i].map((v, k) => k === 0 ? y : v + (S[i + 1][k] - v) * u);
+}
+// 腿表面一点：phi=0 正前、phi=pi/2 外侧
+function legPoint(side, y, phi) {
+  const [, cx, cz, rx, rz] = legSectionAt(y);
+  // sin 不乘 side：椭圆左右对称，乘了左腿三角面绕序会翻面变空心
+  return [side * cx + rx * Math.sin(phi), y, cz + rz * Math.cos(phi)];
+}
+// 脚掌：一整块高度场曲面。u 横向 -1..1，v 脚跟 0 -> 脚尖 1。
+// 平面轮廓由 footHalfWidth(v)（脚跟收圆、中段宽、前端微收）
+// 和 footFrontZ(u)（前缘三趾圆凸 + 趾间浅沟 + 两角收圆）决定；
+// 高度由 footTopY(u,v) 决定（脚踝处厚、向脚尖斜薄、横向穹顶、
+// 趾沟处轻微下凹）。三趾不是另外加的零件，就是这块曲面的
+// 前缘形状，所以天然和脚掌融合、没有拼接缝。
+const FOOT = { cx: 0.42, heelZ: -0.15, bottomY: -1.82, maxHalfW: 0.29 };
+function smooth01(u) {
+  const c = Math.min(1, Math.max(0, u));
+  return c * c * (3 - 2 * c);
+}
+// 分段平滑插值小工具（控制点 [t, 值]）
+function profileLerp(pts, t) {
+  if (t <= pts[0][0]) return pts[0][1];
+  for (let i = 0; i < pts.length - 1; i++) {
+    if (t <= pts[i + 1][0]) {
+      const u = smooth01((t - pts[i][0]) / (pts[i + 1][0] - pts[i][0]));
+      return pts[i][1] + (pts[i + 1][1] - pts[i][1]) * u;
+    }
+  }
+  return pts[pts.length - 1][1];
+}
+function footHalfWidth(v) {
+  return FOOT.maxHalfW * profileLerp(
+    [[0, 0.42], [0.14, 0.82], [0.38, 1.0], [0.72, 0.99], [1, 0.95]], v);
+}
+// 前缘 z：三个趾峰（u=-0.60/0/0.60 的高斯圆凸）叠在基线上，
+// 趾间 u=+-0.30 处自然落成浅沟，两角再收圆往后退
+function footFrontZ(u) {
+  let bump = 0;
+  for (const c of [-0.60, 0, 0.60]) {
+    bump = Math.max(bump, Math.exp(-(((u - c) / 0.27) ** 2)));
+  }
+  const corner = 0.085 * smooth01((Math.abs(u) - 0.80) / 0.20);
+  return 0.715 + 0.125 * bump - corner;
+}
+// 脚背厚度：脚踝下方最厚，向脚跟和脚尖都斜下去
+function footThickness(v) {
+  return profileLerp(
+    [[0, 0.16], [0.22, 0.27], [0.45, 0.23], [0.75, 0.175], [1, 0.14]], v);
+}
+function footTopY(u, v) {
+  // 横向穹顶：中心高、两侧落到边缘厚度（再由裙边收到脚底）
+  const dome = 0.52 + 0.48 * Math.pow(Math.cos(u * Math.PI / 2), 0.9);
+  let y = FOOT.bottomY + footThickness(v) * dome;
+  // 趾沟在脚背前端也压下去，沟是凹的不是画的线；趾峰微微隆起
+  const front = smooth01((v - 0.68) / 0.32);
+  for (const g of [-0.30, 0.30]) {
+    y -= 0.034 * Math.exp(-(((u - g) / 0.10) ** 2)) * front;
+  }
+  let toeBump = 0;
+  for (const c of [-0.60, 0, 0.60]) {
+    toeBump = Math.max(toeBump, Math.exp(-(((u - c) / 0.24) ** 2)));
+  }
+  y += 0.014 * toeBump * front;
+  return y;
+}
+function footPoint(side, u, v) {
+  const z = FOOT.heelZ + v * (footFrontZ(u) - FOOT.heelZ);
+  return [side * FOOT.cx + u * footHalfWidth(v), footTopY(u, v), z];
+}
+// 颜色渐变（线性 RGB，和 brownGradient 同一空间）：
+// 腿上部金黄 -> 脚踝深棕；脚掌脚跟棕 -> 脚尖最深
+const LEG_GOLD = [0.83, 0.47, 0.075];
+function legColorAt(y) {
+  const t = smooth01((-1.32 - y) / 0.30); // -1.32 开始变、-1.62 全棕
+  const brown = [0.16, 0.11, 0.035];
+  return LEG_GOLD.map((c, k) => c + (brown[k] - c) * t);
+}
+function footColorAt(u, v) {
+  const t = 0.30 + 0.70 * v; // 脚跟已是棕、脚尖最深
+  return [0.19 - 0.09 * t, 0.13 - 0.065 * t, 0.045 - 0.02 * t];
+}
+// 腿脚体检：渐细比、椭圆截面、大腿根/脚踝是否埋住、
+// 三趾峰沟差、脚掌长宽厚、站距、脚底离地、渐变两端
+function legFootMetrics() {
+  const thigh = legSectionAt(-1.08), ankle = legSectionAt(-1.62);
+  const root = legSectionAt(-0.90);
+  let taperMono = true, prevRx = Infinity;
+  for (let y = -0.90; y >= -1.76; y -= 0.04) {
+    const rx = legSectionAt(y)[3];
+    if (rx > prevRx + 1e-9) taperMono = false;
+    prevRx = rx;
+  }
+  const toeTips = [-0.60, 0, 0.60].map((u) => footFrontZ(u));
+  const grooves = [-0.30, 0.30].map((u) => footFrontZ(u));
+  return {
+    thighRx: thigh[3], ankleRx: ankle[3],
+    taperRatio: ankle[3] / thigh[3], taperMono,
+    elliptical: Math.abs(thigh[3] - thigh[4]) > 0.01,
+    rootInsideBody: root[1] + root[3] < sectionAt(root[0])[1] + 0.05,
+    ankleBuriedInFoot: legSectionAt(-1.76)[0] < footTopY(0, 0.27),
+    toeTipZ: Math.min(...toeTips), grooveZ: Math.max(...grooves),
+    grooveDepth: Math.min(...toeTips) - Math.max(...grooves),
+    cornerZ: footFrontZ(1),
+    footLength: Math.max(...toeTips) - FOOT.heelZ,
+    footWidth: 2 * FOOT.maxHalfW,
+    footThickAnkle: footThickness(0.22), footThickToe: footThickness(1),
+    stanceGap: 2 * (FOOT.cx - FOOT.maxHalfW),
+    bottomY: FOOT.bottomY,
+    legColorTop: legColorAt(-1.10), legColorAnkle: legColorAt(-1.72),
+    footColorHeel: footColorAt(0, 0), footColorToe: footColorAt(0, 1),
+  };
+}
+
+// ---- 第 6 课：程序化黏土皮肤（纯函数，测试真跑）----
+// 确定性哈希：同样的格子坐标永远给同样的 0..1，不用 Math.random，
+// 纹理每次打开都长一样，也能写测试。
+function hash2(ix, iy, seed) {
+  let h = (ix * 374761393 + iy * 668265263 + seed * 974634211) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+const smooth = (u) => u * u * (3 - 2 * u);
+// 周期值噪声：格子按 period 取模回绕，所以纹理左右/上下边缘
+// 能无缝拼起来，贴到身体上不会有一条接缝线（最终要求：无机械接缝）。
+function periodicNoise(x, y, period, seed) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = smooth(x - ix), fy = smooth(y - iy);
+  const wrap = (i) => ((i % period) + period) % period;
+  const a = hash2(wrap(ix), wrap(iy), seed);
+  const b = hash2(wrap(ix + 1), wrap(iy), seed);
+  const c = hash2(wrap(ix), wrap(iy + 1), seed);
+  const d = hash2(wrap(ix + 1), wrap(iy + 1), seed);
+  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+}
+// 多层噪声叠加（fbm）：大层管大片明暗、小层管细颗粒，像真黏土
+function clayFbm(u, v, seed) {
+  let sum = 0, amp = 0.55, total = 0, period = 4;
+  for (let o = 0; o < 4; o++) {
+    sum += amp * periodicNoise(u * period, v * period, period, seed + o * 17);
+    total += amp; amp *= 0.55; period *= 2;
+  }
+  return sum / total; // 0..1，中心约 0.5
+}
+// 一点的皮肤采样：tone 颜色明暗乘数、bump 凹凸、rough 粗糙度。
+// 三者同源但不同种子/强度：凹凸大的地方略粗糙，颜色只轻轻起伏，
+// 不然会脏。u/v 在 0..1，边缘无缝。
+function claySample(u, v) {
+  const n = clayFbm(u, v, 3);
+  const grain = clayFbm(u, v, 41);
+  return {
+    tone: 0.97 + 0.05 * n,          // 第16课：起伏减半，不脏不花
+    bump: 0.42 + 0.16 * grain,      // 颗粒更细更浅，像黏土不是砂纸
+    rough: 0.88 + 0.08 * grain,     // 0.88..0.96，哑光但留一点柔光
+  };
+}
+// 两种材质预设对比：黏土=高粗糙+绒面光泽(sheen)+凹凸；塑料=低粗糙反光
+const CLAY_PRESET = { roughness: 0.92, sheen: 0.35, bumpScale: 0.018, clearcoat: 0.0 };
+// 手脚深棕渐变：t=0 靠身体一端略浅、t=1 指尖/脚尖最深
+function brownGradient(t) {
+  const c = Math.min(1, Math.max(0, t));
+  return [0.30 - 0.10 * c, 0.22 - 0.075 * c, 0.09 - 0.03 * c]; // 橄榄棕
+}
+// ---- 第 15 课：面部眼睛与鸟喙（纯函数，测试真跑）----
+// 对照参考图（2026-12-17 子俊张发）：眼睛大、浅绿虹膜环、
+// 黑瞳占大半、贴在头侧面；喙是向前的小尖嘴+细水平嘴线。
+// 旧版问题：虹膜半径 0.098 太小、饱和绿、瞳孔只有虹膜六成、
+// 眼组正对前方不贴头侧；喙是宽 0.24 的橙色扁椭球横在脸上。
+// 只改面部：头大小/眼距（EYE.x=0.23）/身体/腹部/手臂/腿脚/
+// 材质参数全不动。
+const FACE_OLD = { eyeR: 0.098, pupilR: 0.058, beakW: 0.24, beakH: 0.056 };
+const FACE = {
+  eyeR: 0.128,       // 虹膜半径（旧 0.098，放大三成）
+  pupilR: 0.076,     // 瞳孔半径，占虹膜约六成（参考图黑瞳大）
+  rimR: 0.137,       // 眼眶暗环半径，贴合感靠它
+  eyeYaw: 0.42,      // 眼组朝外转的弧度，贴头侧曲面
+  beakY: 0.845,      // 喙中心高（眼下、喉上）
+  beakBaseW: 0.088,  // 喙根半宽（整宽 0.176，比旧椭球窄）
+  beakBaseH: 0.050,  // 喙根半高
+  beakProtrude: 0.115, // 喙尖伸出脸面多少
+  mouthHalfW: 0.205, // 嘴线半宽（向两边延伸到眼下方外侧）
+};
+// 眼睛朝向：斜前方朝外，侧面看是贴在头侧的圆盘（参考图那样）
+function eyeNormal(side) {
+  return [side * Math.sin(FACE.eyeYaw), 0, Math.cos(FACE.eyeYaw)];
+}
+// 喙放样截面点：t=0 喙根（埋进脸里）-> t=1 喙尖。
+// 截面椭圆向尖端渐细，中心线微垂，下半压扁（上喙隆、下喙平）。
+function beakPoint(t, phi) {
+  const faceZ = surfaceZ(FACE.beakY, 0);
+  const z = faceZ - 0.10 + (0.10 + FACE.beakProtrude) * t;
+  const taper = Math.pow(1 - t, 0.72);
+  const rx = 0.004 + FACE.beakBaseW * taper;
+  const ry = 0.003 + FACE.beakBaseH * Math.pow(1 - t, 0.85);
+  const cy = FACE.beakY + 0.030 * (1 - t) - 0.038 * t * t;
+  const sy = Math.sin(phi);
+  return [rx * Math.cos(phi), cy + ry * sy * (sy < 0 ? 0.55 : 1), z];
+}
+// 嘴线点：s=-1..1 沿脸面走的细水平线，中间在喙尖下方、
+// 两端贴回脸面，高度基本水平（参考图那条线就是平的）
+function mouthLinePoint(s) {
+  const x = s * FACE.mouthHalfW;
+  const y = FACE.beakY - 0.048 + 0.006 * Math.abs(s);
+  const z = surfaceZ(y, x) + 0.010
+    + (FACE.beakProtrude - 0.025) * Math.pow(1 - Math.abs(s), 2.2);
+  return [x, y, z];
+}
+function faceMetrics() {
+  const tip = beakPoint(1, 0), root = beakPoint(0, 0);
+  const top = beakPoint(0, Math.PI / 2), bot = beakPoint(0, -Math.PI / 2);
+  const headHalfW = sectionAt(EYE.y)[1];
+  let mouthFlat = 0;
+  for (let i = 0; i <= 20; i++) {
+    mouthFlat = Math.max(mouthFlat,
+      Math.abs(mouthLinePoint(i / 10 - 1)[1] - (FACE.beakY - 0.048)));
+  }
+  return {
+    eyeR: FACE.eyeR, eyeROld: FACE_OLD.eyeR,
+    pupilRatio: FACE.pupilR / FACE.eyeR,
+    pupilRatioOld: FACE_OLD.pupilR / FACE_OLD.eyeR,
+    eyeGap: 2 * EYE.x - 2 * FACE.eyeR,
+    eyeOuter: EYE.x + FACE.eyeR,
+    headHalfW,
+    eyeYaw: FACE.eyeYaw,
+    beakWidth: 2 * root[0], beakWidthOld: FACE_OLD.beakW,
+    beakHeight: top[1] - bot[1],
+    beakTipZ: tip[2], faceZ: surfaceZ(FACE.beakY, 0),
+    beakProtrude: tip[2] - surfaceZ(FACE.beakY, 0),
+    beakTipDrop: (FACE.beakY + 0.030) - beakPoint(1, Math.PI / 2)[1],
+    beakTipThin: beakPoint(1, 0)[0] / root[0],
+    mouthWidth: 2 * FACE.mouthHalfW, mouthFlat,
+    mouthEndZ: mouthLinePoint(1)[2],
+    mouthEndFaceZ: surfaceZ(FACE.beakY - 0.042, FACE.mouthHalfW),
+  };
+}
+// ---- 第 16 课：材质精修（纯函数，测试真跑）----
+// 对照参考图：柔和哑光黏土，暖黄不艳、腹与身低对比、手脚
+// 橄榄棕、表面几乎无颗粒、影棚柔光。旧版：bumpScale 0.12
+// 像砂纸、颜色太橙、四灯冲爆、无色调映射。只改材质/颜色/光。
+const PALETTE_OLD = { body: 0xf2b83b, belly: 0xf7e3b0, brown: 0x5a3a22,
+  beak: 0xe9aa3d, iris: 0x8fb08a, rim: 0x55663f, mouthLine: 0x6b4423 };
+const PALETTE = { body: 0xeab54d, belly: 0xf0dbab, brown: 0x6e5626,
+  beak: 0xe6ac45, iris: 0x8aa583, rim: 0x687550, mouthLine: 0x7a5a2c };
+const MATERIAL16_OLD = { roughness: 1.0, sheen: 0.55, bumpScale: 0.12,
+  specularIntensity: 1.0, exposure: 1.0, hemi: 1.15, sun: 1.6, rim: 0.55, fill: 0.35 };
+const MATERIAL16_NEW = { roughness: 0.92, sheen: 0.35, bumpScale: 0.018,
+  specularIntensity: 0.35, exposure: 1.12, hemi: 0.85, sun: 1.35, rim: 0.4, fill: 0.3 };
+function hexChannels(hex) {
+  return [(hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255];
+}
+function hexToLinear(hex) { // sRGB -> 线性，渲染自查和渐变用
+  return hexChannels(hex).map((c) =>
+    c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+}
+function saturationOf(hex) {
+  const c = hexChannels(hex);
+  return (Math.max(...c) - Math.min(...c)) / Math.max(...c);
+}
+function luminanceOf(hex) {
+  const [r, g, b] = hexToLinear(hex);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function materialMetrics() {
+  let toneMin = 9, toneMax = -9, bumpMin = 9, bumpMax = -9;
+  let roughMin = 9, roughMax = -9;
+  for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) {
+    const smp = claySample(i / 40, j / 40);
+    toneMin = Math.min(toneMin, smp.tone); toneMax = Math.max(toneMax, smp.tone);
+    bumpMin = Math.min(bumpMin, smp.bump); bumpMax = Math.max(bumpMax, smp.bump);
+    roughMin = Math.min(roughMin, smp.rough); roughMax = Math.max(roughMax, smp.rough);
+  }
+  const brownNew = hexChannels(PALETTE.brown), brownOld = hexChannels(PALETTE_OLD.brown);
+  return {
+    toneRange: toneMax - toneMin, bumpRange: bumpMax - bumpMin,
+    roughMin, roughMax,
+    bodySat: saturationOf(PALETTE.body), bodySatOld: saturationOf(PALETTE_OLD.body),
+    bellyContrast: Math.abs(luminanceOf(PALETTE.belly) - luminanceOf(PALETTE.body)),
+    bellyContrastOld: Math.abs(luminanceOf(PALETTE_OLD.belly) - luminanceOf(PALETTE_OLD.body)),
+    brownOlive: brownNew[1] / brownNew[0], brownOliveOld: brownOld[1] / brownOld[0],
+    irisSat: saturationOf(PALETTE.iris), irisSatOld: saturationOf(PALETTE_OLD.iris),
+    bumpScale: MATERIAL16_NEW.bumpScale, bumpScaleOld: MATERIAL16_OLD.bumpScale,
+    roughness: MATERIAL16_NEW.roughness, sheen: MATERIAL16_NEW.sheen,
+    specular: MATERIAL16_NEW.specularIntensity,
+    lightTotal: MATERIAL16_NEW.hemi + MATERIAL16_NEW.sun
+      + MATERIAL16_NEW.rim + MATERIAL16_NEW.fill,
+    lightTotalOld: MATERIAL16_OLD.hemi + MATERIAL16_OLD.sun
+      + MATERIAL16_OLD.rim + MATERIAL16_OLD.fill,
+  };
+}
+</script>
+
+<script type="module">
+import * as THREE from './three.module.js'; // 同仓库本地库，微信里不依赖外网CDN
+
+const stage = document.getElementById('stage');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (e) {
+  document.getElementById('fallback').style.display = 'block';
+  throw e;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap; // 柔和阴影边缘
+renderer.toneMapping = THREE.ACESFilmicToneMapping; // 第16课：明暗像照片一样滚降，不冲爆
+renderer.toneMappingExposure = MATERIAL16_NEW.exposure;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xe6e4df);
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+camera.position.set(0, 0.1, 7.8);
+
+const hemi = new THREE.HemisphereLight(0xfff3dd, 0xa89880, MATERIAL16_NEW.hemi);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff1d6, MATERIAL16_NEW.sun);
+sun.position.set(3, 5, 4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -3; sun.shadow.camera.right = 3;
+sun.shadow.camera.top = 3; sun.shadow.camera.bottom = -3;
+sun.shadow.radius = 6; // 阴影糊开，像软黏土落在桌面上
+scene.add(sun);
+// 背后一盏暖色轮廓光，边缘透一点光，假装黏土的半透明感
+const rim = new THREE.DirectionalLight(0xffd9a0, MATERIAL16_NEW.rim);
+rim.position.set(-2, 2, -4);
+scene.add(rim);
+// 地面只接阴影、不显形，蛙才像真站着而不是飘着
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(14, 14),
+  new THREE.ShadowMaterial({ opacity: 0.14 }));
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -1.84;
+ground.receiveShadow = true;
+scene.add(ground);
+const fill = new THREE.DirectionalLight(0xdfe8ff, MATERIAL16_NEW.fill);
+fill.position.set(-4, 1, 3);
+scene.add(fill);
+
+// 程序化纹理：把 claySample 逐像素画进 canvas，生成三张图——
+// 颜色明暗图(map)、凹凸图(bumpMap)、粗糙度图(roughnessMap)。
+// 不用任何外部图片文件，页面自带皮肤。
+function makeClayMaps(size = 256) {
+  const mk = () => {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    return [c, c.getContext('2d')];
+  };
+  const [cTone, xTone] = mk(), [cBump, xBump] = mk(), [cRough, xRough] = mk();
+  const iTone = xTone.createImageData(size, size);
+  const iBump = xBump.createImageData(size, size);
+  const iRough = xRough.createImageData(size, size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const s = claySample(x / size, y / size);
+    const i = (y * size + x) * 4;
+    const tone = Math.min(255, Math.round(255 * s.tone));
+    iTone.data.set([tone, Math.round(tone * 0.985), Math.round(tone * 0.95), 255], i);
+    const bump = Math.round(255 * s.bump);
+    iBump.data.set([bump, bump, bump, 255], i);
+    const rough = Math.round(255 * s.rough);
+    iRough.data.set([rough, rough, rough, 255], i);
+  }
+  xTone.putImageData(iTone, 0, 0);
+  xBump.putImageData(iBump, 0, 0);
+  xRough.putImageData(iRough, 0, 0);
+  const tex = (c, srgb) => {
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(5, 3); // 颗粒更细
+    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return { map: tex(cTone, true), bumpMap: tex(cBump), roughnessMap: tex(cRough) };
+}
+const CLAY_MAPS = makeClayMaps();
+const clayMats = [];
+// 哑光黏土：物理材质，高粗糙 + sheen 绒面光 + 程序化三图，无金属感
+const clay = (color, oldColor = color) => {
+  const m = new THREE.MeshPhysicalMaterial({
+    color, metalness: 0.0,
+    map: CLAY_MAPS.map, bumpMap: CLAY_MAPS.bumpMap,
+    roughnessMap: CLAY_MAPS.roughnessMap,
+    roughness: CLAY_PRESET.roughness, bumpScale: CLAY_PRESET.bumpScale,
+    sheen: CLAY_PRESET.sheen, sheenRoughness: 0.9,
+    sheenColor: new THREE.Color(0xffe6b8),
+    clearcoat: CLAY_PRESET.clearcoat,
+    specularIntensity: MATERIAL16_NEW.specularIntensity, // 压掉塑料高光
+  });
+  m.userData.newColor = new THREE.Color(color);
+  m.userData.oldColor = new THREE.Color(oldColor);
+  clayMats.push(m);
+  return m;
+};
+// 眼睛要水润反光，和哑光皮肤拉开对比，不进 clayMats
+const glossy = (color) => new THREE.MeshPhysicalMaterial({
+  color, roughness: 0.30, metalness: 0.0, clearcoat: 0.45, // 眼睛柔一点，不像玻璃珠
+});
+const MAT = {
+  body: clay(PALETTE.body, PALETTE_OLD.body),
+  belly: clay(PALETTE.belly, PALETTE_OLD.belly),
+  brown: clay(PALETTE.brown, PALETTE_OLD.brown),
+  green: glossy(PALETTE.iris), black: glossy(0x141414), white: glossy(0xffffff),
+  eyeRim: glossy(PALETTE.rim), mouthLine: clay(PALETTE.mouthLine, PALETTE_OLD.mouthLine),
+  mouthIn: clay(0x7a2e2e), tongue: clay(0xe87a8a),
+  beak: clay(PALETTE.beak, PALETTE_OLD.beak),
+};
+// 手脚深棕渐变两端色（brownGradient 纯函数算的）
+const brownDeep = clay(new THREE.Color(...brownGradient(1)));
+const oldGreen = glossy(0x3f9e4d), oldBeakMat = clay(0xd98a3a); // 旧面部对比用
+const ball = (mat, sx, sy, sz) => {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mat);
+  m.scale.set(sx, sy, sz);
+  return m;
+};
+const capsuleBetween = (mat, from, to, r) => {
+  const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to);
+  const len = a.distanceTo(b);
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 8, 24), mat);
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+  return m;
+};
+
+const stretchGroup = new THREE.Group(); // 屏幕方向单侧拉伸（不随视角转）
+const root = new THREE.Group();      // 转视角
+const frog = new THREE.Group();      // 大笑后仰/抖动
+root.add(frog);
+stretchGroup.add(root);
+scene.add(stretchGroup);
+
+// 身体：细分轮廓（192 点）绕轴 160 段车削，头身一体无脖子；
+// 法线不用 computeVertexNormals（极点/接缝处会跳变出折线和尖峰
+// 高光），改按 profileNormal 逐顶点写解析法线：每个顶点的法线
+// 由它所在高度的轮廓法线绕轴旋转得到，接缝两侧同位置法线相同、
+// 头顶法线纯向上，明暗全程连续。z 向压扁 0.90 更矮胖。
+function smoothLathe(profile, segments) {
+  const pts = profile.map(([y, r]) => new THREE.Vector2(Math.max(r, 0), y));
+  const geo = new THREE.LatheGeometry(pts, segments);
+  const pos = geo.attributes.position;
+  const normals = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const [nr, ny] = profileNormal(y);
+    const rl = Math.hypot(x, z);
+    if (rl < 1e-6) { // 极点：法线纯竖直
+      normals.set([0, y > 0 ? 1 : -1, 0], i * 3);
+    } else {
+      normals.set([nr * x / rl, ny, nr * z / rl], i * 3);
+    }
+  }
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  return geo;
+}
+const oldBody = new THREE.Mesh(smoothLathe(PEAR_PROFILE, 160), MAT.body);
+oldBody.scale.set(1, 1, 0.90);
+oldBody.visible = false;
+frog.add(oldBody);
+// 新身体：截面放样。沿高度 140 层 x 绕圈 160 段逐点 sectionPoint，
+// 法线用数值偏导叉乘（截面形状前后不同，解析法线公式不再适用，
+// 但网格够密、偏导步长小，法线连续无折面）
+function loftGeometry(sections = SECTIONS, layers = 140, segments = 160) {
+  const y0 = sections[0][0], y1 = sections[sections.length - 1][0];
+  const pos = [], uv = [], idx = [];
+  for (let i = 0; i <= layers; i++) {
+    const y = y0 + (y1 - y0) * i / layers;
+    for (let j = 0; j <= segments; j++) {
+      const phi = j / segments * Math.PI * 2;
+      pos.push(...sectionPoint(y, phi, sections));
+      uv.push(j / segments, i / layers);
+    }
+  }
+  for (let i = 0; i < layers; i++) for (let j = 0; j < segments; j++) {
+    const a = i * (segments + 1) + j, b = a + segments + 1;
+    idx.push(a, a + 1, b, b, a + 1, b + 1); // 绕序朝外，写反变空心
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+const body = new THREE.Mesh(loftGeometry(), MAT.body);
+frog.add(body);
+// 旧头对比：第 12 课截面的整身（胸以下与新版相同，只差头部），
+// 默认隐藏，点按钮切换看头小了多少、过渡顺了多少
+const bodyOldHead = new THREE.Mesh(loftGeometry(SECTIONS_OLD), MAT.body);
+bodyOldHead.visible = false;
+frog.add(bodyOldHead);
+// 第 11 课新旧身体对比开关已退役：非对称身体是正式底座
+
+// 腹部（第 10 课）：沿身体表面弯曲的浅层曲面片。极坐标网格
+// （28 环 x 72 扇区）逐点用 bellyPoint 落到表面，顶点颜色按
+// bellyBlend 从浅米黄渐变回身体金黄；材质仍是同一套哑光黏土
+// 参数，只是开 vertexColors 让渐变生效。几何以腹部中心为原点
+// 方便大笑时脉动缩放。
+function bellyPatchGeometry(rings = 28, sectors = 72) {
+  const cream = new THREE.Color(PALETTE.belly), gold = new THREE.Color(PALETTE.body);
+  const pos = [], col = [], uv = [], idx = [];
+  for (let i = 0; i <= rings; i++) {
+    const r = i / rings;
+    for (let j = 0; j <= sectors; j++) {
+      const th = j / sectors * Math.PI * 2;
+      const [x, y, z] = bellyPoint(r, th);
+      pos.push(x, y - BELLY.cy, z);
+      const c = gold.clone().lerp(cream, bellyBlend(r));
+      col.push(c.r, c.g, c.b);
+      uv.push(0.5 + x, 0.5 + (y - BELLY.cy));
+    }
+  }
+  for (let i = 0; i < rings; i++) for (let j = 0; j < sectors; j++) {
+    const a = i * (sectors + 1) + j, b = a + sectors + 1;
+    idx.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+const bellyMat = clay(0xffffff); // 同一套黏土参数，颜色交给顶点渐变
+bellyMat.vertexColors = true;
+const belly = new THREE.Mesh(bellyPatchGeometry(), bellyMat);
+belly.position.set(0, BELLY.cy, 0);
+frog.add(belly);
+// 旧腹部椭球已退役：腹部贴面片随新身体表面走（surfaceZ 已换成
+// 非对称截面的正面），方法不变、位置自动跟上前凸的胸腹
+
+// 眼睛（第 15 课）：暗眼眶环 + 浅绿虹膜 + 大黑瞳 + 小高光，
+// 整组朝外转贴头侧曲面；眯眼时整组压扁。旧小眼留作对比。
+const eyes = [], oldEyes = [];
+for (const side of [-1, 1]) {
+  const eye = new THREE.Group();
+  eye.position.set((EYE.x + 0.012) * side, EYE.y, surfaceZ(EYE.y, EYE.x) - 0.018);
+  eye.rotation.y = side * FACE.eyeYaw;
+  eye.userData.side = side;
+  const rim = ball(MAT.eyeRim, FACE.rimR, FACE.rimR, 0.038);
+  rim.position.z = -0.012;
+  const iris = ball(MAT.green, FACE.eyeR, FACE.eyeR, 0.052);
+  const pupil = ball(MAT.black, FACE.pupilR, FACE.pupilR, 0.036);
+  pupil.position.z = 0.042;
+  const spark = ball(MAT.white, 0.019, 0.019, 0.014);
+  spark.position.set(0.042, 0.052, 0.072);
+  eye.add(rim, iris, pupil, spark);
+  frog.add(eye);
+  eyes.push(eye);
+
+  const oldEye = new THREE.Group();
+  oldEye.position.set(EYE.x * side, EYE.y, surfaceZ(EYE.y, EYE.x) - 0.04);
+  oldEye.userData.side = side;
+  const oIris = ball(oldGreen, FACE_OLD.eyeR, FACE_OLD.eyeR, 0.080);
+  const oPupil = ball(MAT.black, FACE_OLD.pupilR, FACE_OLD.pupilR, 0.04);
+  oPupil.position.z = 0.075;
+  const oSpark = ball(MAT.white, 0.028, 0.028, 0.02);
+  oSpark.position.set(0.035, 0.045, 0.105);
+  oldEye.add(oIris, oPupil, oSpark);
+  oldEye.visible = false;
+  frog.add(oldEye);
+  oldEyes.push(oldEye);
+}
+
+// 鸟喙（第 15 课）：截面放样小尖喙（喙根埋进脸、尖端渐细微垂）
+// + 沿脸面扫掠的细水平嘴线。组原点在喙高处，大笑时整组压扁收起。
+function beakGeometry(rings = 36, segments = 40) {
+  const pos = [], uv = [], idx = [];
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings;
+    for (let j = 0; j <= segments; j++) {
+      const phi = j / segments * Math.PI * 2;
+      const [x, y, z] = beakPoint(t, phi);
+      pos.push(x, y - FACE.beakY, z);
+      uv.push(j / segments, t);
+    }
+  }
+  for (let i = 0; i < rings; i++) for (let j = 0; j < segments; j++) {
+    const a = i * (segments + 1) + j, b = a + segments + 1;
+    idx.push(a, a + 1, b, b, a + 1, b + 1); // 绕序朝外，写反变空心
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+const beak = new THREE.Group();
+beak.position.set(0, FACE.beakY, 0);
+beak.add(new THREE.Mesh(beakGeometry(), MAT.beak));
+const mouthLine = new THREE.Mesh(
+  sweepGeometry((t) => {
+    const [x, y, z] = mouthLinePoint(t * 2 - 1);
+    return [x, y - FACE.beakY, z];
+  }, () => 0.0075, 48, 10), MAT.mouthLine);
+beak.add(mouthLine);
+frog.add(beak);
+// 旧喙：横在脸上的橙色扁椭球，留作对比
+const beakOld = ball(oldBeakMat, 0.12, 0.028, 0.06);
+beakOld.position.set(0, 0.84, surfaceZ(0.84, 0) - 0.01);
+beakOld.visible = false;
+frog.add(beakOld);
+// 第 15 课新旧面部对比开关已退役：大眼贴侧+小尖喙是正式底座
+
+const cavity = ball(MAT.mouthIn, 0.20, 0.16, 0.08);
+const teeth = ball(MAT.white, 0.17, 0.055, 0.05);
+teeth.position.set(0, 0.085, 0.045);
+const tongue = ball(MAT.tongue, 0.12, 0.06, 0.05);
+tongue.position.set(0, -0.075, 0.05);
+mouth.add(cavity, teeth, tongue);
+mouth.scale.set(1, 0.001, 1);
+mouth.visible = false;
+frog.add(mouth);
+
+// 手臂（第 12 课）：沿曲线扫掠真环抱。圆截面沿中心线移动、
+// 半径肩粗腕细；截面朝向用平行移动标架（parallel transport）：
+// 每一步把上一截面的法向投影到垂直于新切线的平面再归一化，
+// 截面不会绕中心线乱扭（直接用固定上方向会在弯处翻转出折痕）。
+function sweepGeometry(curveFn, radiusFn, steps = 64, segments = 28) {
+  const pos = [], uv = [], idx = [];
+  let normal = new THREE.Vector3(0, 0, 1);
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const c = new THREE.Vector3(...curveFn(t));
+    const ahead = new THREE.Vector3(...curveFn(Math.min(1, t + 0.01)));
+    const behind = new THREE.Vector3(...curveFn(Math.max(0, t - 0.01)));
+    const tangent = ahead.sub(behind).normalize();
+    normal = normal.clone()
+      .addScaledVector(tangent, -normal.dot(tangent)).normalize();
+    const binormal = new THREE.Vector3().crossVectors(tangent, normal);
+    const r = radiusFn(t);
+    for (let j = 0; j <= segments; j++) {
+      const a = j / segments * Math.PI * 2;
+      const off = normal.clone().multiplyScalar(Math.cos(a) * r)
+        .addScaledVector(binormal, Math.sin(a) * r);
+      pos.push(c.x + off.x, c.y + off.y, c.z + off.z);
+      uv.push(j / segments, t * 2);
+    }
+  }
+  for (let i = 0; i < steps; i++) for (let j = 0; j < segments; j++) {
+    const a = i * (segments + 1) + j, b = a + segments + 1;
+    idx.push(a, a + 1, b, b, a + 1, b + 1); // 绕序朝外，写反变空心
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+const arms = [];      // 新手臂（大笑抱肚抖动跟着动）
+const oldArms = [];   // 旧直胶囊手臂，留作对比开关
+for (const side of [-1, 1]) {
+  const arm = new THREE.Group();
+  arm.add(new THREE.Mesh(
+    sweepGeometry((t) => armCurvePoint(side, t), armRadius), MAT.body));
+  // 肩头补一个圆润的肩球，和身体侧面融在一起不露接缝
+  const shoulderBall = ball(MAT.body, 0.20, 0.24, 0.21);
+  shoulderBall.position.set(0.66 * side, 0.20, 0.30);
+  arm.add(shoulderBall);
+  // 手掌：扁平椭球贴腹面，朝向顺着腹面弧度倾斜
+  const hand = ball(MAT.brown, 0.15, 0.16, 0.075);
+  hand.position.set(...handCenter(side));
+  hand.rotation.y = -0.42 * side;
+  arm.add(hand);
+  // 三根手指：沿腹面弯曲的细扫掠管，朝中线伸、指尖渐细
+  for (let f = 0; f < 3; f++) {
+    const pts = fingerCurvePoints(side, f);
+    arm.add(new THREE.Mesh(
+      sweepGeometry((t) => catmullRom3(pts, t),
+        (t) => 0.060 - 0.016 * t, 24, 16), MAT.brown));
+  }
+  // 拇指在手掌上侧，短短一根朝上内弯（参考图手的上沿）
+  const thumbPts = [
+    [0.52 * side, -0.30, surfaceZ(-0.30, 0.52) + 0.05],
+    [0.47 * side, -0.21, surfaceZ(-0.21, 0.47) + 0.05],
+    [0.42 * side, -0.17, surfaceZ(-0.17, 0.42) + 0.04],
+  ];
+  arm.add(new THREE.Mesh(
+    sweepGeometry((t) => catmullRom3(thumbPts, t),
+      (t) => 0.056 - 0.014 * t, 16, 16), MAT.brown));
+  frog.add(arm);
+  arms.push(arm);
+
+  const oldArm = new THREE.Group();
+  oldArm.add(capsuleBetween(MAT.body,
+    [0.80 * side, 0.10, 0.10], [0.70 * side, -0.28, 0.72], 0.17));
+  const oldHand = ball(MAT.brown, 0.14, 0.13, 0.11);
+  oldHand.position.set(0.54 * side, -0.36, 0.94);
+  oldArm.add(oldHand);
+  oldArm.visible = false;
+  frog.add(oldArm);
+  oldArms.push(oldArm);
+}
+// 新旧头对比开关：切身体截面 + 眼位/眼距，腹部手臂材质不动
+function setHeadVariant(old) {
+  body.visible = !old;
+  bodyOldHead.visible = old;
+  const e = old ? EYE_OLD : EYE;
+  const S = old ? SECTIONS_OLD : SECTIONS;
+  for (const eye of eyes) {
+    eye.position.set((e.x + 0.012) * eye.userData.side, e.y, surfaceZ(e.y, e.x, S) - 0.018);
+  }
+  for (const eye of oldEyes) {
+    eye.position.set(e.x * eye.userData.side, e.y, surfaceZ(e.y, e.x, S) - 0.04);
+  }
+  beakOld.position.set(0, 0.84, surfaceZ(0.84, 0, S) - 0.01);
+  mouth.position.set(0, 0.78, surfaceZ(0.78, 0, S) - 0.04);
+}
+// 第 13 课新旧头对比开关已退役：小头/近眼距是正式底座
+
+// 腿脚（第 14 课）：渐细椭圆截面腿 + 整块融合三趾脚。
+// 材质仍是同一套哑光黏土参数，颜色交给顶点渐变（金黄->深棕）。
+const legFootMat = clay(0xffffff);
+legFootMat.vertexColors = true;
+// 腿放样：层从脚踝往大腿排（y 递增），绕序和身体 loft 一致朝外
+function legGeometry(side, layers = 56, segments = 40) {
+  const pos = [], col = [], uv = [], idx = [];
+  const yBot = LEG_SECTIONS[LEG_SECTIONS.length - 1][0];
+  const yTop = LEG_SECTIONS[0][0];
+  for (let i = 0; i <= layers; i++) {
+    const y = yBot + (yTop - yBot) * i / layers;
+    const c = legColorAt(y);
+    for (let j = 0; j <= segments; j++) {
+      const phi = j / segments * Math.PI * 2;
+      pos.push(...legPoint(side, y, phi));
+      col.push(...c);
+      uv.push(j / segments, i / layers);
+    }
+  }
+  for (let i = 0; i < layers; i++) for (let j = 0; j < segments; j++) {
+    const a = i * (segments + 1) + j, b = a + segments + 1;
+    idx.push(a, a + 1, b, b, a + 1, b + 1); // 绕序朝外，写反变空心
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+// 脚掌整块曲面：顶面高度场网格 + 边缘裙边（中间一圈外凸收圆）
+// + 平脚底。顶面/裙边/脚底共用边界顶点，平滑着色下边缘是圆的，
+// 不是硬切的饼。三趾在顶面网格的前缘里，没有独立趾零件。
+function footGeometry(side, cols = 56, rows = 44) {
+  const pos = [], col = [], uv = [], idx = [];
+  for (let i = 0; i <= rows; i++) {
+    const v = i / rows;
+    for (let j = 0; j <= cols; j++) {
+      const u = j / cols * 2 - 1;
+      pos.push(...footPoint(side, u, v));
+      col.push(...footColorAt(u, v));
+      uv.push(j / cols, v);
+    }
+  }
+  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+    const a = i * (cols + 1) + j, b = a + cols + 1;
+    idx.push(a, b, a + 1, b, b + 1, a + 1); // 法线朝上
+  }
+  // 边界一圈（前缘左->右、右侧前->后、脚跟右->左、左侧后->前）
+  const loop = [];
+  for (let j = 0; j <= cols; j++) loop.push(rows * (cols + 1) + j);
+  for (let i = rows - 1; i >= 0; i--) loop.push(i * (cols + 1) + cols);
+  for (let j = cols - 1; j >= 0; j--) loop.push(j);
+  for (let i = 1; i < rows; i++) loop.push(i * (cols + 1));
+  const centerX = side * FOOT.cx, centerZ = 0.32;
+  const midStart = pos.length / 3;
+  for (const vi of loop) { // 裙边中间圈：略外凸、高度过半，收圆边
+    const x = pos[vi * 3], y = pos[vi * 3 + 1], z = pos[vi * 3 + 2];
+    const dx = x - centerX, dz = z - centerZ;
+    const len = Math.hypot(dx, dz) || 1;
+    pos.push(x + dx / len * 0.018, FOOT.bottomY + (y - FOOT.bottomY) * 0.45,
+             z + dz / len * 0.018);
+    col.push(col[vi * 3], col[vi * 3 + 1], col[vi * 3 + 2]);
+    uv.push(0.5, 0.5);
+  }
+  const botStart = pos.length / 3;
+  for (const vi of loop) { // 脚底圈：同平面轮廓，y 落到脚底
+    pos.push(pos[vi * 3], FOOT.bottomY, pos[vi * 3 + 2]);
+    col.push(col[vi * 3], col[vi * 3 + 1], col[vi * 3 + 2]);
+    uv.push(0.5, 0.5);
+  }
+  const n = loop.length;
+  for (let k = 0; k < n; k++) {
+    const k2 = (k + 1) % n;
+    const t0 = loop[k], t1 = loop[k2];
+    const m0 = midStart + k, m1 = midStart + k2;
+    const b0 = botStart + k, b1 = botStart + k2;
+    idx.push(t0, m0, t1, m0, m1, t1); // 裙边上半，法线朝外
+    idx.push(m0, b0, m1, b0, b1, m1); // 裙边下半
+  }
+  const centerIdx = pos.length / 3;
+  pos.push(centerX, FOOT.bottomY, centerZ);
+  col.push(...footColorAt(0, 0.5));
+  uv.push(0.5, 0.5);
+  for (let k = 0; k < n; k++) {
+    idx.push(centerIdx, botStart + (k + 1) % n, botStart + k); // 脚底朝下
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+const newLegs = new THREE.Group();
+const oldLegs = new THREE.Group();
+for (const side of [-1, 1]) {
+  newLegs.add(new THREE.Mesh(legGeometry(side), legFootMat));
+  newLegs.add(new THREE.Mesh(footGeometry(side), legFootMat));
+  // 旧腿脚留作对比：等粗胶囊腿 + 椭球脚 + 三颗独立椭球趾
+  oldLegs.add(capsuleBetween(MAT.body,
+    [0.36 * side, -1.02, 0.02], [0.40 * side, -1.58, 0.08], 0.17));
+  const foot = ball(MAT.brown, 0.30, 0.11, 0.46);
+  foot.position.set(0.40 * side, -1.70, 0.30);
+  oldLegs.add(foot);
+  for (const off of toeOffsets()) {
+    const toe = ball(brownDeep, 0.095, 0.080, 0.15);
+    toe.position.set(0.40 * side + off, -1.71, 0.70);
+    oldLegs.add(toe);
+  }
+}
+oldLegs.visible = false;
+frog.add(newLegs, oldLegs);
+// 第 14 课新旧腿脚对比开关已退役：渐细腿+整块三趾脚是正式底座
+
+// 待机：侧前方三分之四、角色朝左（yaw 为负，脸转向画面左侧），
+// 能看到侧面轮廓，不是正面双眼完全对称展示
+let yaw = -0.68, pitch = 0.05, dist = 7.8;
+let laughStart = -1;
+let poseY = 0;
+const LAUGH_MS = 1900;
+
+function applyPose(now) {
+  let pose = laughPose(0);
+  if (laughStart >= 0) {
+    const t = (now - laughStart) / LAUGH_MS;
+    if (t >= 1) { laughStart = -1; }
+    else pose = laughPose(t);
+  }
+  frog.rotation.x = -pose.tilt;                 // 仰头（往后仰）
+  poseY = Math.abs(pose.jitter) * 0.7; // 抱肚抖时微微蹦（和拉伸位移叠加，不互相覆盖）
+  for (const eye of [...eyes, ...oldEyes]) eye.scale.y = 1 - 0.78 * pose.squint; // 眯眼
+  mouth.visible = pose.mouth > 0.02;
+  mouth.scale.y = Math.max(0.001, pose.mouth);
+  teeth.scale.y = 0.055 * Math.max(0.001, pose.teeth);
+  tongue.position.y = -0.075 - 0.03 * pose.tongue;
+  tongue.scale.y = 0.06 * (0.4 + 0.6 * pose.tongue);
+  beak.scale.y = Math.max(0.02, 1 - pose.mouth); // 张嘴时喙+嘴线收起
+  beakOld.scale.y = 0.028 * (1 - pose.mouth);
+  belly.scale.set(pose.bellyPulse, pose.bellyPulse, 1); // 贴面片绕中心轻脉动
+  arms.forEach((arm, i) => {                    // 双手抱肚跟着抖
+    arm.position.y = pose.jitter * (i === 0 ? 1 : 0.85);
+  });
+}
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+function frame(now) {
+  applyPose(now);
+  applyStretch(now);
+  root.rotation.set(pitch, yaw, 0);
+  camera.position.z = dist;
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+frog.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+
+// 对比开关（第 16 课）：旧材质（第 15 课）/ 新材质之间换——
+// 材质参数、颜色、灯光、曝光一起切；腹部/腿脚顶点渐变色不切。
+function applyMaterial16(isNew) {
+  const p = isNew ? MATERIAL16_NEW : MATERIAL16_OLD;
+  for (const m of clayMats) {
+    m.roughness = p.roughness; m.sheen = p.sheen;
+    m.bumpScale = p.bumpScale; m.specularIntensity = p.specularIntensity;
+    m.color.copy(isNew ? m.userData.newColor : m.userData.oldColor);
+    m.needsUpdate = true;
+  }
+  renderer.toneMappingExposure = p.exposure;
+  hemi.intensity = p.hemi; sun.intensity = p.sun;
+  rim.intensity = p.rim; fill.intensity = p.fill;
+}
+document.getElementById('btnOldMat').addEventListener('click', () => applyMaterial16(false));
+document.getElementById('btnNewMat').addEventListener('click', () => applyMaterial16(true));
+
+// 交互：点一下大笑；按住身体拖=单侧弹簧拉伸（只往拖的方向伸、
+// 反方向边不动，松手弹回）；拖空白=旋转；滚轮缩放
+const raycaster = new THREE.Raycaster();
+const stretch = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, active: false };
+let down = null;
+function hitBody(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  const ndc = new THREE.Vector2(
+    ((e.clientX - r.left) / r.width) * 2 - 1,
+    -((e.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  return raycaster.intersectObject(frog, true).length > 0;
+}
+stage.addEventListener('pointerdown', (e) => {
+  down = { x: e.clientX, y: e.clientY, yaw, pitch, t: performance.now(),
+           onBody: hitBody(e) };
+  stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener('pointermove', (e) => {
+  if (!down) return;
+  const dx = e.clientX - down.x, dy = e.clientY - down.y;
+  if (down.onBody && Math.hypot(dx, dy) > 6) {
+    stretch.active = true;
+    stretch.tx = Math.max(-0.5, Math.min(0.5, dx / 240));
+    stretch.ty = Math.max(-0.5, Math.min(0.5, -dy / 240));
+  } else if (!down.onBody) {
+    yaw = down.yaw + dx * 0.008;
+    pitch = Math.max(-0.7, Math.min(0.7, down.pitch + dy * 0.006));
+  }
+});
+function endDrag(e) {
+  if (!down) return;
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+  if (moved < 6 && performance.now() - down.t < 400 && laughStart < 0) {
+    laughStart = performance.now();
+  }
+  stretch.active = false; stretch.tx = 0; stretch.ty = 0;
+  down = null;
+}
+stage.addEventListener('pointerup', endDrag);
+stage.addEventListener('pointercancel', endDrag);
+// 单侧拉伸弹簧：拖时形变带滞后跟手，松手过冲抖回；
+// 缩放的同时把中心朝拖动方向挪，反方向那条边留在原地
+let lastFrame = 0;
+function applyStretch(now) {
+  const dt = lastFrame ? Math.min((now - lastFrame) / 1000, 1 / 30) : 1 / 60;
+  lastFrame = now;
+  const k = stretch.active ? 340 : 150, d = stretch.active ? 26 : 6.5;
+  stretch.vx += (-k * (stretch.x - stretch.tx) - d * stretch.vx) * dt;
+  stretch.vy += (-k * (stretch.y - stretch.ty) - d * stretch.vy) * dt;
+  stretch.x += stretch.vx * dt;
+  stretch.y += stretch.vy * dt;
+  const ax = Math.abs(stretch.x), ay = Math.abs(stretch.y);
+  stretchGroup.scale.set(Math.max(0.82, 1 + ax - 0.15 * ay), Math.max(0.82, 1 + ay - 0.15 * ax), 1);
+  stretchGroup.position.x = stretch.x * 1.02;
+  stretchGroup.position.y = stretch.y * 1.38;
+  frog.position.y = poseY;
+}
+stage.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  dist = Math.max(4.2, Math.min(11, dist + e.deltaY * 0.01));
+}, { passive: false });
+stage.addEventListener('keydown', (e) => {
+  if ((e.key === ' ' || e.key === 'Enter') && laughStart < 0) {
+    e.preventDefault();
+    laughStart = performance.now();
+  }
+});
+</script>
+</body>
+</html>
