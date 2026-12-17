@@ -638,7 +638,7 @@ function loftGeometry(layers = 140, segments = 160) {
   }
   for (let i = 0; i < layers; i++) for (let j = 0; j < segments; j++) {
     const a = i * (segments + 1) + j, b = a + segments + 1;
-    idx.push(a, b, a + 1, b, b + 1, a + 1);
+    idx.push(a, a + 1, b, b, a + 1, b + 1); // 绕序朝外，写反变空心
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -750,7 +750,7 @@ function sweepGeometry(curveFn, radiusFn, steps = 64, segments = 28) {
   }
   for (let i = 0; i < steps; i++) for (let j = 0; j < segments; j++) {
     const a = i * (segments + 1) + j, b = a + segments + 1;
-    idx.push(a, b, a + 1, b, b + 1, a + 1);
+    idx.push(a, a + 1, b, b, a + 1, b + 1); // 绕序朝外，写反变空心
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
