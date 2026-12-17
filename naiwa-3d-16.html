@@ -54166,6 +54166,8 @@ beakOld.visible = false;
 frog.add(beakOld);
 // 第 15 课新旧面部对比开关已退役：大眼贴侧+小尖喙是正式底座
 
+const mouth = new THREE.Group();
+mouth.position.set(0, 0.78, surfaceZ(0.78, 0) - 0.04);
 const cavity = ball(MAT.mouthIn, 0.20, 0.16, 0.08);
 const teeth = ball(MAT.white, 0.17, 0.055, 0.05);
 teeth.position.set(0, 0.085, 0.045);
