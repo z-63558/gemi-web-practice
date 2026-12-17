@@ -331,7 +331,7 @@ function armRadius(t) {
 }
 // 手掌中心：落在腹面，z 按身体表面算，保证贴合不悬空不深陷
 function handCenter(side) {
-  const x = 0.46 * side, y = -0.37;
+  const x = 0.43 * side, y = -0.37;
   return [x, y, surfaceZ(y, x) + 0.045];
 }
 // 手指中心线：从手掌朝身体中线方向伸，沿腹面弯曲贴合，
@@ -766,8 +766,8 @@ for (const side of [-1, 1]) {
   arm.add(new THREE.Mesh(
     sweepGeometry((t) => armCurvePoint(side, t), armRadius), MAT.body));
   // 肩头补一个圆润的肩球，和身体侧面融在一起不露接缝
-  const shoulderBall = ball(MAT.body, 0.24, 0.26, 0.24);
-  shoulderBall.position.set(0.70 * side, 0.20, 0.28);
+  const shoulderBall = ball(MAT.body, 0.20, 0.24, 0.21);
+  shoulderBall.position.set(0.66 * side, 0.20, 0.30);
   arm.add(shoulderBall);
   // 手掌：扁平椭球贴腹面，朝向顺着腹面弧度倾斜
   const hand = ball(MAT.brown, 0.15, 0.16, 0.075);
@@ -779,7 +779,7 @@ for (const side of [-1, 1]) {
     const pts = fingerCurvePoints(side, f);
     arm.add(new THREE.Mesh(
       sweepGeometry((t) => catmullRom3(pts, t),
-        (t) => 0.045 - 0.014 * t, 24, 16), brownDeep));
+        (t) => 0.060 - 0.016 * t, 24, 16), MAT.brown));
   }
   // 拇指在手掌上侧，短短一根朝上内弯（参考图手的上沿）
   const thumbPts = [
@@ -789,7 +789,7 @@ for (const side of [-1, 1]) {
   ];
   arm.add(new THREE.Mesh(
     sweepGeometry((t) => catmullRom3(thumbPts, t),
-      (t) => 0.042 - 0.012 * t, 16, 16), brownDeep));
+      (t) => 0.056 - 0.014 * t, 16, 16), MAT.brown));
   frog.add(arm);
   arms.push(arm);
 
