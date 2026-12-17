@@ -22,6 +22,9 @@
 <div id="fallback">3D 库没加载出来，检查一下网络再刷新。</div>
 
 <script>
+window.addEventListener('error',function(e){var f=document.getElementById('fallback');f.style.display='block';f.textContent='模型出错：'+(e.message||e.type);});
+</script>
+<script>
 // ---- 纯函数（测试会把这一段抽出来真跑）----
 // ---- 第 9 课：纵向椭圆梨形轮廓（纯函数，测试真跑）----
 // 第三轮要求：当前身体太球形化（第 8 课高/宽约 0.90），要改成
