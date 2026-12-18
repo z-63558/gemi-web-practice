@@ -1,4 +1,4 @@
-# 奶蛙建模第 38 课：眼睛嵌入回调、绿色眼球露出约70%（Blender 脚本同步）
+# 奶蛙建模第 39 课：眼睛再小一点、绿色眼珠露出100%（Blender 脚本同步）
 #
 # Blender 是免费的专业 3D 软件，它自带 Python，可以用代码
 # 建模：不用鼠标一点点捏，写一段脚本，Blender 里运行一下，
@@ -61,7 +61,7 @@ PALETTE = {  # sRGB 十六进制，和网页版 PALETTE 一致
     "body": 0xDFA83F, "belly": 0xF0DBAB, "brown": 0x6E5626,
     "beak": 0xE6AC45, "iris": 0x8AA583, "pupil": 0x1A1A1A,
 }
-EYE = {"x": 0.2021, "y": 0.9726, "iris_r": 0.128, "pupil_r": 0.076}
+EYE = {"x": 0.2021, "y": 0.9726, "iris_r": 0.115, "pupil_r": 0.068}
 BELLY = {"cy": -0.34, "a": 0.56, "b": 0.66,
          "max_lift": 0.028, "edge_lift": 0.003}
 ROUGHNESS = 0.92  # 第16课哑光黏土
@@ -297,9 +297,9 @@ def eye_meshes(side):
     """大圆眼：绿虹膜椭球沉入头侧 + 黑瞳孔（第24课眼位）。"""
     x, y = EYE["x"] * side, EYE["y"]
     z = surface_z(y, x)
-    iris = ellipsoid_mesh((x, y, z + 0.005),
+    iris = ellipsoid_mesh((x, y, z + 0.025),
                           (EYE["iris_r"], EYE["iris_r"], 0.038))
-    pupil = ellipsoid_mesh((x, y, z + 0.031),
+    pupil = ellipsoid_mesh((x, y, z + 0.051),
                            (EYE["pupil_r"], EYE["pupil_r"], 0.022))
     return iris, pupil
 
