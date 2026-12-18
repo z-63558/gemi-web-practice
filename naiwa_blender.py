@@ -1,4 +1,4 @@
-# 奶蛙建模第 37 课：整个头部等比例缩小一点（Blender 脚本同步）
+# 奶蛙建模第 38 课：眼睛嵌入回调、绿色眼球露出约70%（Blender 脚本同步）
 #
 # Blender 是免费的专业 3D 软件，它自带 Python，可以用代码
 # 建模：不用鼠标一点点捏，写一段脚本，Blender 里运行一下，
@@ -297,9 +297,9 @@ def eye_meshes(side):
     """大圆眼：绿虹膜椭球沉入头侧 + 黑瞳孔（第24课眼位）。"""
     x, y = EYE["x"] * side, EYE["y"]
     z = surface_z(y, x)
-    iris = ellipsoid_mesh((x, y, z - 0.007),
+    iris = ellipsoid_mesh((x, y, z + 0.005),
                           (EYE["iris_r"], EYE["iris_r"], 0.038))
-    pupil = ellipsoid_mesh((x, y, z + 0.019),
+    pupil = ellipsoid_mesh((x, y, z + 0.031),
                            (EYE["pupil_r"], EYE["pupil_r"], 0.022))
     return iris, pupil
 
