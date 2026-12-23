@@ -15,36 +15,36 @@
   /* 第41课滑杆竖着放模型左边；第43版做短、配文字、圆圈
      蓝色；第44版文字黑色、调节杆白色（2026-12-20 23:43） */
   #rail{position:fixed;z-index:2;top:50%;transform:translateY(-50%);
-    left:max(10px,env(safe-area-inset-left));display:flex;gap:14px;
+    left:max(4px,env(safe-area-inset-left));display:flex;gap:6px;
     background:linear-gradient(180deg,rgba(18,77,42,.5),rgba(10,52,30,.58));
     border:1px solid rgba(240,199,94,.5);border-radius:999px;
-    padding:16px 12px;backdrop-filter:blur(3px);
+    padding:8px 6px;backdrop-filter:blur(3px);
     box-shadow:0 4px 16px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.16)}
-  .ctl{display:flex;flex-direction:column;align-items:center;gap:10px}
-  .ctl svg{width:22px;height:22px;fill:none;stroke:#f0c75e;
+  .ctl{display:flex;flex-direction:column;align-items:center;gap:5px}
+  .ctl svg{width:15px;height:15px;fill:none;stroke:#f0c75e;
     stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-  .vwrap{position:relative;width:30px;height:min(26dvh,220px)}
+  .vwrap{position:relative;width:20px;height:min(18dvh,150px)}
   .vwrap input{position:absolute;top:50%;left:50%;margin:0;
-    width:min(26dvh,220px);height:30px;cursor:pointer;
+    width:min(18dvh,150px);height:20px;cursor:pointer;
     transform:translate(-50%,-50%) rotate(-90deg);
     -webkit-appearance:none;appearance:none;background:transparent;
     touch-action:none}
-  .vwrap input::-webkit-slider-runnable-track{height:6px;border-radius:3px;
+  .vwrap input::-webkit-slider-runnable-track{height:4px;border-radius:2px;
     background:linear-gradient(90deg,rgba(255,248,230,.35),rgba(240,199,94,.75));
     box-shadow:inset 0 1px 3px rgba(0,0,0,.35)}
   .vwrap input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
-    width:26px;height:26px;margin-top:-10px;border-radius:50%;
+    width:18px;height:18px;margin-top:-7px;border-radius:50%;
     background:radial-gradient(circle at 35% 30%,#ffe9a8,#f0c75e 55%,#c9962e);
     border:2px solid rgba(10,52,30,.85);
     box-shadow:0 1px 5px rgba(0,0,0,.35),0 0 7px rgba(240,199,94,.65)}
-  .vwrap input::-moz-range-track{height:6px;border-radius:3px;
+  .vwrap input::-moz-range-track{height:4px;border-radius:2px;
     background:linear-gradient(90deg,rgba(255,248,230,.35),rgba(240,199,94,.75));
     box-shadow:inset 0 1px 3px rgba(0,0,0,.35)}
-  .vwrap input::-moz-range-thumb{width:22px;height:22px;border-radius:50%;
+  .vwrap input::-moz-range-thumb{width:16px;height:16px;border-radius:50%;
     background:radial-gradient(circle at 35% 30%,#ffe9a8,#f0c75e 55%,#c9962e);
     border:2px solid rgba(10,52,30,.85);
     box-shadow:0 1px 5px rgba(0,0,0,.35),0 0 7px rgba(240,199,94,.65)}
-  .lab{font-size:14px;font-weight:700;color:#fff8e6;line-height:1;
+  .lab{font-size:11px;font-weight:700;color:#fff8e6;line-height:1;
     letter-spacing:2px;text-indent:2px;
     text-shadow:0 1px 3px rgba(0,0,0,.5)}
 
@@ -102,17 +102,17 @@
      圆形开关下加竖音量杆；关时灰、开时转起来 */
   #musicBox51{position:fixed;z-index:4;top:57%;
     transform:translateY(-50%);
-    right:calc(env(safe-area-inset-right,0px) + 10px);
-    display:flex;flex-direction:column;align-items:center;gap:10px;
+    right:calc(env(safe-area-inset-right,0px) + 4px);
+    display:flex;flex-direction:column;align-items:center;gap:5px;
     background:linear-gradient(180deg,rgba(18,77,42,.5),rgba(10,52,30,.58));
     border:1px solid rgba(240,199,94,.5);border-radius:999px;
-    padding:14px 10px;backdrop-filter:blur(3px);
+    padding:8px 6px;backdrop-filter:blur(3px);
     box-shadow:0 4px 16px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.16)}
   #music50{cursor:pointer;
-    width:54px;height:54px;border-radius:50%;
+    width:36px;height:36px;border-radius:50%;
     border:1.5px solid rgba(240,199,94,.65);
     background:radial-gradient(circle at 35% 30%,rgba(255,248,230,.28),rgba(10,52,30,.55));
-    font-size:26px;line-height:1;
+    font-size:17px;line-height:1;
     display:flex;align-items:center;justify-content:center;padding:0;
     box-shadow:0 4px 14px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.2);
     filter:grayscale(.85);opacity:.8;-webkit-tap-highlight-color:transparent}
@@ -122,21 +122,21 @@
     animation:spin50 3.2s linear infinite}
   @keyframes spin50{from{transform:rotate(0)}to{transform:rotate(360deg)}}
 
-  .vwrap51{position:relative;width:30px;height:min(18dvh,140px)}
+  .vwrap51{position:relative;width:20px;height:min(12dvh,95px)}
   .vwrap51 input{position:absolute;top:50%;left:50%;margin:0;
-    width:min(18dvh,140px);height:30px;cursor:pointer;
+    width:min(12dvh,95px);height:20px;cursor:pointer;
     transform:translate(-50%,-50%) rotate(-90deg);
     -webkit-appearance:none;appearance:none;background:transparent;
     touch-action:none}
-  .vwrap51 input::-webkit-slider-runnable-track{height:6px;
-    border-radius:3px;background:linear-gradient(90deg,rgba(255,248,230,.35),rgba(240,199,94,.75));
+  .vwrap51 input::-webkit-slider-runnable-track{height:4px;
+    border-radius:2px;background:linear-gradient(90deg,rgba(255,248,230,.35),rgba(240,199,94,.75));
     box-shadow:inset 0 1px 3px rgba(0,0,0,.35)}
   .vwrap51 input::-webkit-slider-thumb{-webkit-appearance:none;
-    appearance:none;width:26px;height:26px;margin-top:-10px;
+    appearance:none;width:18px;height:18px;margin-top:-7px;
     border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe9a8,#f0c75e 55%,#c9962e);
     border:2px solid rgba(10,52,30,.85);
     box-shadow:0 1px 5px rgba(0,0,0,.35),0 0 7px rgba(240,199,94,.65)}
-  .vwrap51 input::-moz-range-track{height:6px;border-radius:3px;
+  .vwrap51 input::-moz-range-track{height:4px;border-radius:2px;
     background:linear-gradient(90deg,rgba(255,248,230,.35),rgba(240,199,94,.75));
     box-shadow:inset 0 1px 3px rgba(0,0,0,.35)}
   .vwrap51 input::-moz-range-thumb{width:22px;height:22px;
