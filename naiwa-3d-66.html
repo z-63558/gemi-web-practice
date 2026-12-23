@@ -58228,6 +58228,15 @@ stage.addEventListener('keydown', (e) => {
 <script>
 // 第50/51版音乐开关+音量杆；第52版：24下惊喜后全部消失，
 // 换惊喜背景，开关和音量杆改控制嘶吼版（内嵌音频循环）。
+// 2026-12-24 音乐修复：
+// 1) 解锁监听改捕获阶段，礼盒/四叶草/画雪/进度条的
+//    stopPropagation 挡不住首次播放；
+// 2) 每次点击都恢复可能被系统挂起的 AudioContext，
+//    否则音频经 GainNode 会“在播但没声”且永不恢复；
+// 3) GainNode 只在 AudioContext 真正 running 时才接，
+//    挂起时先直放保证有声；
+// 4) 手动暂停有标记，后续点击不会把音乐擅自重启；
+//    播放被拒（paused 且非手动暂停）下次点击自动重试。
 (function () {
   var btn = document.getElementById('music50');
   var audio = document.getElementById('audio50');   // 30秒试听
@@ -58235,6 +58244,7 @@ stage.addEventListener('keydown', (e) => {
   var vol = document.getElementById('volume51');
   var active = audio;      // 开关当前控制哪首
   var primed52 = false;    // 嘶吼静音预热中
+  var userPaused51 = false; // 用户手动暂停后不自动重启
   var ctx51 = null, gains = {};
   function applyVolume51() {
     var v = Number(vol.value) / 100;
@@ -58245,41 +58255,55 @@ stage.addEventListener('keydown', (e) => {
       if (gains.audio52) gains.audio52.gain.value = v;
     }
   }
+  function resumeCtx51() {
+    if (ctx51 && ctx51.state !== 'running') {
+      try { var r = ctx51.resume(); if (r && r.catch) r.catch(function(){}); }
+      catch (e) {}
+    }
+  }
   function ensureGain51(el) {
-    // iPhone 上 audio.volume 改不了，用 GainNode 调音量
+    // iPhone 上 audio.volume 改不了，用 GainNode 调音量；
+    // 但上下文挂起时接 GainNode 会静音，先直放、恢复后再接。
     if (gains[el.id] || !window.AudioContext) return;
     try {
       if (!ctx51) ctx51 = new AudioContext();
+      if (ctx51.state !== 'running') { resumeCtx51(); return; }
       var src = ctx51.createMediaElementSource(el);
       var g = ctx51.createGain();
       src.connect(g); g.connect(ctx51.destination);
       gains[el.id] = g;
-      if (ctx51.state === 'suspended') ctx51.resume();
       applyVolume51();
-    } catch (e) { /* 退回 audio.volume */ }
+    } catch (e) { /* 退回 audio.volume 直放 */ }
   }
-  vol.addEventListener('input', applyVolume51);
-  vol.addEventListener('pointerdown', function (e) {
-    e.stopPropagation(); // 拖音量不触发拖拽/旋转
-  });
-  applyVolume51();
   function setPlaying(on) {
     btn.classList.toggle('playing50', on);
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
+  function playActive51() {
+    resumeCtx51();
+    if (active.paused) ensureGain51(active);
+    active.muted = false;
+    applyVolume51();
+    var p;
+    try { p = active.play(); } catch (e) { setPlaying(false); return; }
+    if (p && p.catch) p.catch(function () { setPlaying(false); });
+  }
+  vol.addEventListener('input', function () {
+    applyVolume51();
+    // 用户拖音量时若上下文已恢复，补接 GainNode 让音量杆生效
+    if (ctx51 && ctx51.state === 'running') ensureGain51(active);
+  });
+  vol.addEventListener('pointerdown', function (e) {
+    e.stopPropagation(); // 拖音量不触发拖拽/旋转
+  });
+  applyVolume51();
   btn.addEventListener('click', function (e) {
     e.stopPropagation();
     if (active.paused) {
-      firstTap54 = true;
-      ensureGain51(active);
-      var goBtn = function () {
-        var p = active.play();
-        if (p && p.catch) p.catch(function () { setPlaying(false); });
-      };
-      if (ctx51 && ctx51.state === 'suspended')
-        ctx51.resume().then(goBtn).catch(goBtn);
-      else goBtn();
+      userPaused51 = false;
+      playActive51();
     } else {
+      userPaused51 = true;
       active.pause();
     }
   });
@@ -58287,23 +58311,20 @@ stage.addEventListener('keydown', (e) => {
     e.stopPropagation(); // 不触发拖拽/旋转
   });
   // 第54/56版：第一次点页面任何地方就开始放音乐。
-  // pointerup/click 双保险，先唤醒音频再播；被拒下次再试。
-  var firstTap54 = false;
-  function firstPlay56() {
-    if (firstTap54 || !active.paused) return;
-    ensureGain51(active);
-    var go = function () {
-      var p = active.play();
-      if (p && p.then) p.then(function () { firstTap54 = true; })
-        .catch(function () { setPlaying(false); });
-      else firstTap54 = true;
-    };
-    if (ctx51 && ctx51.state === 'suspended')
-      ctx51.resume().then(go).catch(go);
-    else go();
+  // 捕获阶段监听：任何子元素的 stopPropagation 都挡不住；
+  // 播放被拒或被系统打断时，下一次点击自动重试；
+  // 用户手动暂停后不再自动重启。
+  function unlock51() {
+    resumeCtx51();
+    if (userPaused51 || primed52) return;
+    if (active.paused) playActive51();
   }
-  document.addEventListener('pointerup', firstPlay56);
-  document.addEventListener('click', firstPlay56);
+  document.addEventListener('pointerup', unlock51, true);
+  document.addEventListener('click', unlock51, true);
+  document.addEventListener('touchend', unlock51, true);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) resumeCtx51();
+  });
   [audio, shihou].forEach(function (el) {
     el.addEventListener('play', function () {
       if (el === active && !primed52) setPlaying(true);
@@ -58312,6 +58333,13 @@ stage.addEventListener('keydown', (e) => {
       if (el === active) setPlaying(false);
     });
   });
+  // 试听源加载失败时重载一次，下次点击再播
+  var retried50 = false;
+  audio.addEventListener('error', function () {
+    if (retried50) return;
+    retried50 = true;
+    try { audio.load(); } catch (e) {}
+  }, true);
   // 第24下按下：借这次点击静音预热嘶吼，笑完揭晓时
   // 手机才允许直接出声；预热失败就等用户点开关。
   window.__prime52 = function () {
@@ -58332,8 +58360,10 @@ stage.addEventListener('keydown', (e) => {
     audio.pause();
     active = shihou;
     primed52 = false;
+    userPaused51 = false;
     ensureGain51(shihou);
     try { shihou.currentTime = 0; } catch (e) {}
+    shihou.muted = false;
     applyVolume51();
     var p = shihou.play();
     if (p && p.catch) p.catch(function () { setPlaying(false); });
