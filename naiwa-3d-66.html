@@ -254,6 +254,40 @@
     background:radial-gradient(circle at 32% 26%,#fff 0 3.5px,rgba(255,255,255,0) 5px),radial-gradient(circle at 42% 40%,#fff8cf,#ffd94a 52%,#d9930d);
     border:1.5px solid rgba(255,248,220,.95);
     box-shadow:0 2px 5px rgba(0,0,0,.45),0 0 12px rgba(255,217,74,.95),inset 0 -3px 4px rgba(150,90,0,.4)}
+
+  /* 2026-12-24 进度条：雪层更真实 + 红白糖果条纹流动 */
+  @keyframes candyFlow66{from{background-position:0 0,0 0}to{background-position:0 0,22.63px 0}}
+  #countFill47{
+    background:linear-gradient(180deg,rgba(255,255,255,.6),rgba(255,255,255,.08) 38%,rgba(255,255,255,0) 55%,rgba(120,0,20,.22) 100%),
+      repeating-linear-gradient(45deg,#e63946 0 8px,#fff5f5 8px 16px);
+    background-size:100% 100%,22.63px 22.63px;
+    animation:candyFlow66 1.6s linear infinite}
+  #countBar47{overflow:visible}
+  #countBar47::before{left:-4px;right:-4px;top:-9px;height:11px;z-index:3;
+    background:
+      radial-gradient(circle at 8% 32%,rgba(255,255,255,.98) 0 1.2px,transparent 1.8px),
+      radial-gradient(circle at 24% 18%,rgba(255,255,255,.95) 0 1px,transparent 1.6px),
+      radial-gradient(circle at 47% 28%,rgba(255,255,255,.98) 0 1.3px,transparent 1.9px),
+      radial-gradient(circle at 71% 15%,rgba(255,255,255,.95) 0 1px,transparent 1.6px),
+      radial-gradient(circle at 90% 30%,rgba(255,255,255,.98) 0 1.2px,transparent 1.8px),
+      radial-gradient(ellipse 34px 13px at 6% 108%,#ffffff 58%,rgba(255,255,255,0) 72%),
+      radial-gradient(ellipse 46px 16px at 22% 112%,#ffffff 58%,rgba(255,255,255,0) 72%),
+      radial-gradient(ellipse 38px 12px at 40% 106%,#fdfefe 58%,rgba(255,255,255,0) 72%),
+      radial-gradient(ellipse 52px 17px at 58% 114%,#ffffff 58%,rgba(255,255,255,0) 72%),
+      radial-gradient(ellipse 40px 13px at 76% 107%,#fdfefe 58%,rgba(255,255,255,0) 72%),
+      radial-gradient(ellipse 44px 15px at 93% 110%,#ffffff 58%,rgba(255,255,255,0) 72%),
+      linear-gradient(180deg,#ffffff 0%,#f4fbff 45%,#dcefff 78%,#c3e2f7 100%);
+    box-shadow:0 3px 4px rgba(50,100,140,.38),0 1px 1px rgba(50,100,140,.25),inset 0 2px 2px rgba(255,255,255,.95),inset 0 -3px 4px rgba(140,190,230,.65);
+    filter:drop-shadow(0 1px 1px rgba(90,140,180,.35))}
+  #countBar47::after{content:'';position:absolute;left:0;right:0;top:1px;height:7px;z-index:3;pointer-events:none;
+    background:
+      radial-gradient(ellipse 9px 7px at 14% 0%,#ffffff 55%,rgba(255,255,255,0) 75%),
+      radial-gradient(ellipse 7px 9px at 33% 0%,#f7fcff 55%,rgba(255,255,255,0) 75%),
+      radial-gradient(ellipse 10px 6px at 52% 0%,#ffffff 55%,rgba(255,255,255,0) 75%),
+      radial-gradient(ellipse 7px 8px at 69% 0%,#f7fcff 55%,rgba(255,255,255,0) 75%),
+      radial-gradient(ellipse 9px 7px at 86% 0%,#ffffff 55%,rgba(255,255,255,0) 75%);
+    filter:drop-shadow(0 2px 2px rgba(90,140,180,.4))}
+  @media (prefers-reduced-motion:reduce){#countFill47{animation:none}}
 </style>
 </head>
 <body>
