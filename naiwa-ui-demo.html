@@ -1,0 +1,88 @@
+<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>奶蛙UI风格演示 1-5</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang SC",sans-serif;background:#173d26;color:#fff;padding:16px}
+h1{text-align:center;font-size:20px} .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;max-width:1200px;margin:auto}
+.card h2{margin:4px 0;font-size:17px}.card p{margin:2px 0 8px;opacity:.85;font-size:13px}
+.phone{position:relative;height:520px;border-radius:28px;overflow:hidden;border:2px solid rgba(255,255,255,.25);
+background:radial-gradient(circle at 20% 15%,rgba(255,215,120,.35) 0 18px,transparent 19px),radial-gradient(circle at 82% 30%,rgba(214,40,40,.35) 0 14px,transparent 15px),radial-gradient(circle at 70% 78%,rgba(255,255,255,.18) 0 10px,transparent 11px),linear-gradient(160deg,#2e6b3e,#17402a)}
+.top{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:78%;text-align:center;padding:8px 10px}
+.title{font-weight:700;font-size:14px}.count{font-size:13px;margin:4px}
+.bar{position:relative;height:8px;border-radius:99px;background:rgba(0,0,0,.35);overflow:visible}
+.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#b7d94a,#ffd94a)}
+.bar b{position:absolute;left:50%;top:50%;transform:translate(-50%,-55%);font-size:13px;color:#fff;text-shadow:0 0 6px #fff}
+.left,.right{position:absolute;top:150px;width:52px;padding:8px 4px;text-align:center;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.left{left:4px}.right{right:4px}
+.vslider{position:relative;width:5px;height:86px;border-radius:99px;background:rgba(255,255,255,.35)}
+.vslider i{position:absolute;bottom:0;left:0;width:100%;border-radius:99px;background:#ffd94a}
+.vslider em{position:absolute;left:50%;bottom:60%;transform:translate(-50%,50%);width:16px;height:16px;border-radius:50%;background:#ffd94a;border:2px solid #17402a}
+.right button{width:36px;height:36px;border-radius:50%;border:none;font-size:17px;background:rgba(0,0,0,.3);color:#fff}
+.frog{position:absolute;left:50%;bottom:54px;transform:translateX(-50%);width:150px;height:190px;background:radial-gradient(circle at 50% 30%,#ffe27a,#f5c542);border-radius:48% 48% 46% 46%/58% 58% 42% 42%}
+.belly{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);width:104px;height:76px;background:#f6e7c3;border-radius:50%}
+.eye{position:absolute;top:42px;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle,#111 0 35%,#7fae6d 36% 75%,#fff 76%)}
+.eye.l{left:38px}.eye.r{right:38px}
+.hat{position:absolute;top:-26px;left:28px;width:86px;height:42px;background:#d92323;border-radius:60px 60px 8px 8px;transform:rotate(-8deg);border-bottom:12px solid #fff}
+/*1*/.s1 .top,.s1 .left,.s1 .right{background:rgba(12,52,32,.55);border:1px solid #d9b64a;border-radius:18px;backdrop-filter:blur(6px);box-shadow:0 4px 14px rgba(0,0,0,.3)}
+/*2*/.s2 .phone{background:linear-gradient(160deg,#1c5a3c,#14402b)}.s2 .top,.s2 .left,.s2 .right{background:#14402b;color:#FBF3E0;border:2px solid #FBF3E0;border-radius:14px}
+.s2 .bar i{background:#D62828}.s2 .vslider i,.s2 .vslider em{background:#D62828}.s2 .right button{background:#D62828}
+/*3*/.s3 .top,.s3 .left,.s3 .right{background:rgba(244,246,245,.12);border:1px solid rgba(201,162,39,.8);border-radius:10px;color:#F4F6F5}
+.s3 .bar{height:3px}.s3 .vslider{width:2px}.s3 .vslider em{width:10px;height:10px;background:#C9A227;border:none}.s3 .bar i,.s3 .vslider i{background:#C9A227}
+/*4*/.s4 .phone{background:radial-gradient(circle at 25% 12%,#e63946 0 9px,transparent 10px),radial-gradient(circle at 75% 18%,#ffd94a 0 8px,transparent 9px),radial-gradient(circle at 60% 8%,#4cc9f0 0 7px,transparent 8px),linear-gradient(170deg,#16294d,#0b1730)}
+.s4 .top,.s4 .left,.s4 .right{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.55);border-radius:20px;backdrop-filter:blur(10px)}
+.s4 .bar i{background:linear-gradient(90deg,#4cc9f0,#ffd94a)}
+/*5*/.s5 .top,.s5 .left,.s5 .right{background:#fff7e6;color:#17402a;border:3px solid #7fd4e8;border-radius:8px;box-shadow:0 -8px 0 #fff inset,4px 4px 0 rgba(0,0,0,.25);image-rendering:pixelated}
+.s5 .bar{background:repeating-linear-gradient(45deg,#fff 0 8px,#f3c6d3 8px 16px);border:2px solid #7fd4e8}
+.s5 .bar i{background:repeating-linear-gradient(45deg,#e63946 0 8px,#fff 8px 16px)}
+.s5 .vslider{background:repeating-linear-gradient(0deg,#fff 0 7px,#f3c6d3 7px 14px);width:9px;border-radius:2px}
+.s5 .vslider i{background:repeating-linear-gradient(0deg,#e63946 0 7px,#fff 7px 14px)}
+.s5 .vslider em{border-radius:3px;background:#ffd94a}
+</style></head><body><h1>奶蛙 UI 风格演示（挑编号）</h1><div class="grid">
+<section class="card s1">
+ <h2>1. 深绿玻璃金边</h2><p>半透明深绿毛玻璃+细金边+金滑杆，最稳同色系</p>
+ <div class="phone">
+  <div class="top"><div class="title">点击奶蛙24下有惊喜哦🙄💅🏼</div>
+  <div class="count">🐸 ✖️12 / 24</div><div class="bar"><i style="width:50%"></i><b>❄</b></div></div>
+  <div class="left"><span>硬度</span><div class="vslider"><i style="height:65%"></i><em></em></div><span>阻尼</span><div class="vslider"><i style="height:40%"></i><em></em></div></div>
+  <div class="right"><button>🎵</button><span>音量</span><div class="vslider"><i style="height:80%"></i><em></em></div></div>
+  <div class="frog"><div class="belly"></div><div class="eye l"></div><div class="eye r"></div><div class="hat"></div></div>
+ </div>
+</section>
+<section class="card s2">
+ <h2>2. 松绿奶油红果</h2><p>松绿+奶油字+浆果红点缀，像圣诞卡片</p>
+ <div class="phone">
+  <div class="top"><div class="title">点击奶蛙24下有惊喜哦🙄💅🏼</div>
+  <div class="count">🐸 ✖️12 / 24</div><div class="bar"><i style="width:50%"></i><b>❄</b></div></div>
+  <div class="left"><span>硬度</span><div class="vslider"><i style="height:65%"></i><em></em></div><span>阻尼</span><div class="vslider"><i style="height:40%"></i><em></em></div></div>
+  <div class="right"><button>🎵</button><span>音量</span><div class="vslider"><i style="height:80%"></i><em></em></div></div>
+  <div class="frog"><div class="belly"></div><div class="eye l"></div><div class="eye r"></div><div class="hat"></div></div>
+ </div>
+</section>
+<section class="card s3">
+ <h2>3. 北欧极简金</h2><p>细线条留白，存在感最低最不挡</p>
+ <div class="phone">
+  <div class="top"><div class="title">点击奶蛙24下有惊喜哦🙄💅🏼</div>
+  <div class="count">🐸 ✖️12 / 24</div><div class="bar"><i style="width:50%"></i><b>❄</b></div></div>
+  <div class="left"><span>硬度</span><div class="vslider"><i style="height:65%"></i><em></em></div><span>阻尼</span><div class="vslider"><i style="height:40%"></i><em></em></div></div>
+  <div class="right"><button>🎵</button><span>音量</span><div class="vslider"><i style="height:80%"></i><em></em></div></div>
+  <div class="frog"><div class="belly"></div><div class="eye l"></div><div class="eye r"></div><div class="hat"></div></div>
+ </div>
+</section>
+<section class="card s4">
+ <h2>4. 雪夜玻璃</h2><p>深蓝夜空+磨砂玻璃+彩球，呼应惊喜页</p>
+ <div class="phone">
+  <div class="top"><div class="title">点击奶蛙24下有惊喜哦🙄💅🏼</div>
+  <div class="count">🐸 ✖️12 / 24</div><div class="bar"><i style="width:50%"></i><b>❄</b></div></div>
+  <div class="left"><span>硬度</span><div class="vslider"><i style="height:65%"></i><em></em></div><span>阻尼</span><div class="vslider"><i style="height:40%"></i><em></em></div></div>
+  <div class="right"><button>🎵</button><span>音量</span><div class="vslider"><i style="height:80%"></i><em></em></div></div>
+  <div class="frog"><div class="belly"></div><div class="eye l"></div><div class="eye r"></div><div class="hat"></div></div>
+ </div>
+</section>
+<section class="card s5">
+ <h2>5. 糖果像素</h2><p>雪顶面板+糖果杖条纹，游戏可爱感</p>
+ <div class="phone">
+  <div class="top"><div class="title">点击奶蛙24下有惊喜哦🙄💅🏼</div>
+  <div class="count">🐸 ✖️12 / 24</div><div class="bar"><i style="width:50%"></i><b>❄</b></div></div>
+  <div class="left"><span>硬度</span><div class="vslider"><i style="height:65%"></i><em></em></div><span>阻尼</span><div class="vslider"><i style="height:40%"></i><em></em></div></div>
+  <div class="right"><button>🎵</button><span>音量</span><div class="vslider"><i style="height:80%"></i><em></em></div></div>
+  <div class="frog"><div class="belly"></div><div class="eye l"></div><div class="eye r"></div><div class="hat"></div></div>
+ </div>
+</section></div></body></html>
