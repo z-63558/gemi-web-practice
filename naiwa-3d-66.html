@@ -58439,6 +58439,194 @@ stage.addEventListener('keydown', (e) => {
   });
 })();
 </script>
+<style>
+  /* 2026-12-24 惊喜页手指画雪模式 */
+  #snowDrawBtn66{position:fixed;z-index:6;display:none;left:calc(env(safe-area-inset-left,0px) + 10px);
+    top:47dvh;flex-direction:column;align-items:center;gap:1px;width:46px;padding:8px 0 7px;
+    border:1.5px solid rgba(240,199,94,.85);border-radius:999px;cursor:pointer;
+    background:linear-gradient(180deg,rgba(16,70,44,.88),rgba(7,38,24,.92));color:#fff8e6;
+    font:700 11px/1.15 "PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:.08em;
+    box-shadow:0 5px 15px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.25),0 0 13px rgba(140,220,255,.35);
+    -webkit-tap-highlight-color:transparent}
+  #snowDrawBtn66 .flake66{font-size:21px;line-height:1;color:#eaf7ff;
+    text-shadow:0 0 8px rgba(150,220,255,.95),0 1px 2px rgba(0,0,0,.5);animation:snowBtnSpin66 7s linear infinite}
+  @keyframes snowBtnSpin66{to{transform:rotate(360deg)}}
+  body.surprise52 #snowDrawBtn66{display:flex}
+  body.drawSnow66 #snowDrawBtn66,body.drawSnow66 #musicBox51{display:none!important}
+  #snowDraw66{position:fixed;inset:0;z-index:8;display:none;touch-action:none;
+    background:radial-gradient(circle at 50% 42%,rgba(20,42,78,.18),rgba(5,14,34,.58) 78%);
+    -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+  body.drawSnow66 #snowDraw66{display:block}
+  #snowDrawCv66{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  #snowDrawHint66{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 11dvh);
+    text-align:center;pointer-events:none;color:#f4fbff;font:800 clamp(19px,5.4vw,28px)/1.4 "PingFang SC","Microsoft YaHei",sans-serif;
+    letter-spacing:.06em;text-shadow:0 2px 10px rgba(20,60,110,.9),0 0 18px rgba(150,220,255,.75);
+    transition:opacity 1.1s ease}
+  #snowDraw66.touched66 #snowDrawHint66{opacity:.28}
+  .snowDrawCtl66{position:absolute;top:calc(env(safe-area-inset-top,0px) + 14px);z-index:2;
+    min-width:72px;height:42px;padding:0 16px;border-radius:999px;cursor:pointer;
+    border:1.5px solid rgba(240,199,94,.9);color:#fff8e6;
+    background:linear-gradient(180deg,rgba(150,24,36,.92),rgba(105,12,24,.94));
+    font:800 15px/1 "PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:.08em;
+    box-shadow:0 5px 16px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.35),0 0 12px rgba(255,90,90,.35);
+    -webkit-tap-highlight-color:transparent}
+  #snowDrawExit66{right:calc(env(safe-area-inset-right,0px) + 14px)}
+  #snowDrawClear66{left:calc(env(safe-area-inset-left,0px) + 14px);
+    background:linear-gradient(180deg,rgba(16,70,44,.92),rgba(7,38,24,.94));
+    box-shadow:0 5px 16px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.3),0 0 12px rgba(120,255,170,.3)}
+  @media (prefers-reduced-motion:reduce){#snowDrawBtn66 .flake66{animation:none}}
+</style>
+<button id="snowDrawBtn66" type="button" aria-label="进入手指画雪"><span class="flake66">❄</span><span>画雪</span></button>
+<div id="snowDraw66" aria-label="手指画雪画布">
+  <canvas id="snowDrawCv66"></canvas>
+  <div id="snowDrawHint66">手指划一划，画雪吧 ❄</div>
+  <button id="snowDrawClear66" class="snowDrawCtl66" type="button">清空</button>
+  <button id="snowDrawExit66" class="snowDrawCtl66" type="button">退出 ✕</button>
+</div>
+<script>
+(function(){
+  var btn=document.getElementById('snowDrawBtn66'),
+      layer=document.getElementById('snowDraw66'),
+      cv=document.getElementById('snowDrawCv66'),
+      ctx=cv.getContext('2d'),
+      exitBtn=document.getElementById('snowDrawExit66'),
+      clearBtn=document.getElementById('snowDrawClear66');
+  var W=0,H=0,parts=[],drawing=false,last=null,lastT=0,stroke=[],raf=0,activeId=null;
+  function resize(){
+    var dpr=Math.min(window.devicePixelRatio||1,2);
+    W=window.innerWidth;H=window.innerHeight;
+    cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  window.addEventListener('resize',function(){if(document.body.classList.contains('drawSnow66'))resize()});
+  function flake(x,y,r,rot,alpha){
+    ctx.save();ctx.translate(x,y);ctx.rotate(rot);
+    ctx.strokeStyle='rgba(244,251,255,'+alpha+')';
+    ctx.lineWidth=Math.max(1,r*.16);ctx.lineCap='round';
+    ctx.shadowColor='rgba(150,220,255,.9)';ctx.shadowBlur=r*.9;
+    for(var i=0;i<6;i++){
+      ctx.rotate(Math.PI/3);
+      ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-r);
+      ctx.moveTo(0,-r*.58);ctx.lineTo(-r*.3,-r*.82);
+      ctx.moveTo(0,-r*.58);ctx.lineTo(r*.3,-r*.82);ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function tick(){
+    raf=0;
+    if(!document.body.classList.contains('drawSnow66'))return;
+    ctx.clearRect(0,0,W,H);
+    var now=performance.now();
+    parts=parts.filter(function(p){return now-p.born<p.life&&p.y<H+40});
+    parts.forEach(function(p){
+      var age=(now-p.born)/p.life;
+      if(age>.42){p.vy+=.018;p.y+=p.vy;p.x+=p.vx+Math.sin(now*.002+p.seed)*.35}
+      p.rot+=p.rotV;
+      var a=Math.max(0,Math.min(1,(1-age)*1.7))*p.alpha;
+      if(p.star){
+        ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);
+        ctx.fillStyle='rgba(255,217,74,'+a+')';
+        ctx.shadowColor='rgba(255,200,40,.95)';ctx.shadowBlur=12;
+        ctx.beginPath();
+        for(var i=0;i<10;i++){var rr=i%2?p.r*.42:p.r,an=i*Math.PI/5-Math.PI/2;
+          ctx[i?'lineTo':'moveTo'](Math.cos(an)*rr,Math.sin(an)*rr)}
+        ctx.closePath();ctx.fill();ctx.restore();
+      }else if(p.r>=5.2){flake(p.x,p.y,p.r,p.rot,a)}
+      else{
+        ctx.save();ctx.globalAlpha=a;ctx.fillStyle=p.ice?'#bfe9ff':'#ffffff';
+        ctx.shadowColor='rgba(150,220,255,.95)';ctx.shadowBlur=7;
+        ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();ctx.restore();
+      }
+    });
+    if(parts.length||drawing)raf=requestAnimationFrame(tick);
+  }
+  function ensureTick(){if(!raf)raf=requestAnimationFrame(tick)}
+  function spawn(x,y,speed){
+    var fast=Math.min(1,speed/2.4);
+    var r=(1-fast)*6.4+fast*2.1+Math.random()*1.7;
+    parts.push({x:x+(Math.random()-.5)*7,y:y+(Math.random()-.5)*7,r:r,
+      rot:Math.random()*Math.PI,rotV:(Math.random()-.5)*.025,
+      vx:(Math.random()-.5)*.35,vy:.12+Math.random()*.35,
+      born:performance.now(),life:2600+Math.random()*1900,
+      alpha:.72+Math.random()*.28,ice:Math.random()<.38,seed:Math.random()*9});
+    if(parts.length>900)parts.splice(0,parts.length-900);
+    ensureTick();
+  }
+  function burst(x,y){
+    for(var i=0;i<30;i++){
+      var an=Math.random()*Math.PI*2,d=18+Math.random()*72;
+      parts.push({x:x+Math.cos(an)*d*.22,y:y+Math.sin(an)*d*.22,
+        r:5+Math.random()*9,rot:Math.random()*Math.PI,rotV:(Math.random()-.5)*.08,
+        vx:Math.cos(an)*.75,vy:Math.sin(an)*.55-.25,
+        born:performance.now(),life:1500+Math.random()*900,
+        alpha:1,star:i%2===0,ice:true,seed:Math.random()*9});
+    }
+    ensureTick();
+  }
+  function checkCircle(){
+    if(stroke.length<18)return;
+    var minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9,len=0,i;
+    for(i=0;i<stroke.length;i++){
+      minX=Math.min(minX,stroke[i].x);maxX=Math.max(maxX,stroke[i].x);
+      minY=Math.min(minY,stroke[i].y);maxY=Math.max(maxY,stroke[i].y);
+      if(i)len+=Math.hypot(stroke[i].x-stroke[i-1].x,stroke[i].y-stroke[i-1].y);
+    }
+    var w=maxX-minX,h=maxY-minY,diag=Math.hypot(w,h);
+    var close=Math.hypot(stroke[0].x-stroke[stroke.length-1].x,
+                         stroke[0].y-stroke[stroke.length-1].y);
+    if(w>74&&h>74&&w/h>.5&&w/h<2&&close<diag*.34&&len>diag*1.85){
+      burst((minX+maxX)/2,(minY+maxY)/2);
+    }
+  }
+  function pos(e){return{x:e.clientX,y:e.clientY}}
+  layer.addEventListener('pointerdown',function(e){
+    if(e.target.closest('.snowDrawCtl66'))return;
+    e.preventDefault();e.stopPropagation();
+    drawing=true;activeId=e.pointerId;last=pos(e);lastT=performance.now();
+    stroke=[last];layer.classList.add('touched66');
+    try{layer.setPointerCapture(e.pointerId)}catch(err){}
+    spawn(last.x,last.y,.2);spawn(last.x,last.y,.1);
+  });
+  layer.addEventListener('pointermove',function(e){
+    if(!drawing||e.pointerId!==activeId)return;
+    e.preventDefault();e.stopPropagation();
+    var p=pos(e),now=performance.now(),dt=Math.max(8,now-lastT);
+    var dist=Math.hypot(p.x-last.x,p.y-last.y),speed=dist/dt;
+    var spacing=speed>1.15?7:12,steps=Math.max(1,Math.floor(dist/spacing));
+    for(var i=1;i<=steps;i++){
+      spawn(last.x+(p.x-last.x)*i/steps,last.y+(p.y-last.y)*i/steps,speed);
+    }
+    if(!stroke.length||Math.hypot(p.x-stroke[stroke.length-1].x,p.y-stroke[stroke.length-1].y)>5)stroke.push(p);
+    last=p;lastT=now;
+  });
+  function endStroke(e){
+    if(!drawing||(e.pointerId!==undefined&&e.pointerId!==activeId))return;
+    e.preventDefault();e.stopPropagation();
+    drawing=false;activeId=null;checkCircle();stroke=[];ensureTick();
+  }
+  layer.addEventListener('pointerup',endStroke);
+  layer.addEventListener('pointercancel',endStroke);
+  ['click','touchstart'].forEach(function(ev){
+    layer.addEventListener(ev,function(e){e.stopPropagation()},{passive:false});
+    btn.addEventListener(ev,function(e){e.stopPropagation()},{passive:false});
+  });
+  btn.addEventListener('click',function(e){
+    e.preventDefault();e.stopPropagation();
+    document.body.classList.add('drawSnow66');
+    resize();ensureTick();
+  });
+  exitBtn.addEventListener('click',function(e){
+    e.preventDefault();e.stopPropagation();
+    drawing=false;activeId=null;stroke=[];
+    document.body.classList.remove('drawSnow66');
+    if(raf)cancelAnimationFrame(raf);raf=0;
+  });
+  clearBtn.addEventListener('click',function(e){
+    e.preventDefault();e.stopPropagation();
+    parts=[];ctx.clearRect(0,0,W,H);
+  });
+})();
+</script>
 <div style="position:fixed;left:3px;bottom:2px;font-size:5px;line-height:1;color:rgba(255,255,255,0.35);z-index:4;pointer-events:none;user-select:none;">我喜欢你</div>
 </body>
 </html>
