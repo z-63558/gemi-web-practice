@@ -15,9 +15,13 @@
   /* 第41课滑杆竖着放模型左边；第43版做短、配文字、圆圈
      蓝色；第44版文字黑色、调节杆白色（2026-12-20 23:43） */
   #rail{position:fixed;z-index:2;top:50%;transform:translateY(-50%);
-    left:max(12px,env(safe-area-inset-left));display:flex;gap:16px}
+    left:max(10px,env(safe-area-inset-left));display:flex;gap:14px;
+    background:linear-gradient(180deg,rgba(18,77,42,.5),rgba(10,52,30,.58));
+    border:1px solid rgba(240,199,94,.5);border-radius:999px;
+    padding:16px 12px;backdrop-filter:blur(3px);
+    box-shadow:0 4px 16px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.16)}
   .ctl{display:flex;flex-direction:column;align-items:center;gap:10px}
-  .ctl svg{width:22px;height:22px;fill:none;stroke:#8a7a5c;
+  .ctl svg{width:22px;height:22px;fill:none;stroke:#f0c75e;
     stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .vwrap{position:relative;width:30px;height:min(26dvh,220px)}
   .vwrap input{position:absolute;top:50%;left:50%;margin:0;
@@ -26,19 +30,23 @@
     -webkit-appearance:none;appearance:none;background:transparent;
     touch-action:none}
   .vwrap input::-webkit-slider-runnable-track{height:6px;border-radius:3px;
-    background:#ffffff}
+    background:linear-gradient(90deg,rgba(255,248,230,.35),rgba(240,199,94,.75));
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.35)}
   .vwrap input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
     width:26px;height:26px;margin-top:-10px;border-radius:50%;
-    background:#2478e0;border:2px solid #155aab;
-    box-shadow:0 1px 4px rgba(0,0,0,.25)}
+    background:radial-gradient(circle at 35% 30%,#ffe9a8,#f0c75e 55%,#c9962e);
+    border:2px solid rgba(10,52,30,.85);
+    box-shadow:0 1px 5px rgba(0,0,0,.35),0 0 7px rgba(240,199,94,.65)}
   .vwrap input::-moz-range-track{height:6px;border-radius:3px;
-    background:#ffffff}
+    background:linear-gradient(90deg,rgba(255,248,230,.35),rgba(240,199,94,.75));
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.35)}
   .vwrap input::-moz-range-thumb{width:22px;height:22px;border-radius:50%;
-    background:#2478e0;border:2px solid #155aab;
-    box-shadow:0 1px 4px rgba(0,0,0,.25)}
-  .lab{font-size:14px;font-weight:700;color:#000000;line-height:1;
+    background:radial-gradient(circle at 35% 30%,#ffe9a8,#f0c75e 55%,#c9962e);
+    border:2px solid rgba(10,52,30,.85);
+    box-shadow:0 1px 5px rgba(0,0,0,.35),0 0 7px rgba(240,199,94,.65)}
+  .lab{font-size:14px;font-weight:700;color:#fff8e6;line-height:1;
     letter-spacing:2px;text-indent:2px;
-    text-shadow:0 1px 0 rgba(255,255,255,.9),0 0 7px rgba(255,255,255,.75)}
+    text-shadow:0 1px 3px rgba(0,0,0,.5)}
 
   /* 第46版顶部文字：圆体字，白字深绿描边，在深绿背景上看得清；
      pointer-events:none 不挡点奶蛙/拖拽/旋转 */
@@ -95,14 +103,22 @@
   #musicBox51{position:fixed;z-index:4;top:57%;
     transform:translateY(-50%);
     right:calc(env(safe-area-inset-right,0px) + 10px);
-    display:flex;flex-direction:column;align-items:center;gap:10px}
+    display:flex;flex-direction:column;align-items:center;gap:10px;
+    background:linear-gradient(180deg,rgba(18,77,42,.5),rgba(10,52,30,.58));
+    border:1px solid rgba(240,199,94,.5);border-radius:999px;
+    padding:14px 10px;backdrop-filter:blur(3px);
+    box-shadow:0 4px 16px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.16)}
   #music50{cursor:pointer;
-    width:58px;height:58px;border-radius:50%;border:2px solid #14532d;
-    background:rgba(255,255,255,.92);font-size:27px;line-height:1;
+    width:54px;height:54px;border-radius:50%;
+    border:1.5px solid rgba(240,199,94,.65);
+    background:radial-gradient(circle at 35% 30%,rgba(255,248,230,.28),rgba(10,52,30,.55));
+    font-size:26px;line-height:1;
     display:flex;align-items:center;justify-content:center;padding:0;
-    box-shadow:0 4px 14px rgba(0,0,0,.32);
-    filter:grayscale(1);opacity:.75;-webkit-tap-highlight-color:transparent}
-  #music50.playing50{filter:none;opacity:1;background:#dcfce7;
+    box-shadow:0 4px 14px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.2);
+    filter:grayscale(.85);opacity:.8;-webkit-tap-highlight-color:transparent}
+  #music50.playing50{filter:none;opacity:1;
+    background:radial-gradient(circle at 35% 30%,#ffe9a8,#f0c75e 60%,#c9962e);
+    box-shadow:0 4px 14px rgba(0,0,0,.32),0 0 14px rgba(240,199,94,.8);
     animation:spin50 3.2s linear infinite}
   @keyframes spin50{from{transform:rotate(0)}to{transform:rotate(360deg)}}
 
@@ -113,16 +129,20 @@
     -webkit-appearance:none;appearance:none;background:transparent;
     touch-action:none}
   .vwrap51 input::-webkit-slider-runnable-track{height:6px;
-    border-radius:3px;background:#ffffff}
+    border-radius:3px;background:linear-gradient(90deg,rgba(255,248,230,.35),rgba(240,199,94,.75));
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.35)}
   .vwrap51 input::-webkit-slider-thumb{-webkit-appearance:none;
     appearance:none;width:26px;height:26px;margin-top:-10px;
-    border-radius:50%;background:#2478e0;border:2px solid #155aab;
-    box-shadow:0 1px 4px rgba(0,0,0,.25)}
+    border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe9a8,#f0c75e 55%,#c9962e);
+    border:2px solid rgba(10,52,30,.85);
+    box-shadow:0 1px 5px rgba(0,0,0,.35),0 0 7px rgba(240,199,94,.65)}
   .vwrap51 input::-moz-range-track{height:6px;border-radius:3px;
-    background:#ffffff}
+    background:linear-gradient(90deg,rgba(255,248,230,.35),rgba(240,199,94,.75));
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.35)}
   .vwrap51 input::-moz-range-thumb{width:22px;height:22px;
-    border-radius:50%;background:#2478e0;border:2px solid #155aab;
-    box-shadow:0 1px 4px rgba(0,0,0,.25)}
+    border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe9a8,#f0c75e 55%,#c9962e);
+    border:2px solid rgba(10,52,30,.85);
+    box-shadow:0 1px 5px rgba(0,0,0,.35),0 0 7px rgba(240,199,94,.65)}
 
   /* 第52版惊喜：24下后全部消失，只剩惊喜背景+音乐区 */
   #surprise52{position:fixed;inset:0;z-index:3;display:none;
