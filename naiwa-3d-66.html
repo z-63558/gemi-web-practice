@@ -306,6 +306,9 @@
     transform:translateX(-50%);cursor:pointer;-webkit-tap-highlight-color:transparent;
     filter:drop-shadow(0 12px 14px rgba(30,20,40,.45));animation:giftWiggle66 2.2s ease-in-out infinite}
   body.surprise52 #giftBox66{display:block}
+  /* 点击区域向外扩一圈，手机上更好点 */
+  #giftBox66{touch-action:manipulation}
+  #giftBox66::before{content:'';position:absolute;inset:-18px;z-index:0}
   @keyframes giftWiggle66{0%,100%{transform:translateX(-50%) rotate(0)}6%{transform:translateX(-50%) rotate(-3deg)}12%{transform:translateX(-50%) rotate(3deg)}18%{transform:translateX(-50%) rotate(0)}}
   #giftBox66.shake66{animation:giftShake66 .42s ease}
   @keyframes giftShake66{0%,100%{transform:translateX(-50%)}25%{transform:translateX(calc(-50% - 5px)) rotate(-5deg)}55%{transform:translateX(calc(-50% + 5px)) rotate(5deg)}80%{transform:translateX(calc(-50% - 3px)) rotate(-3deg)}}
@@ -58503,10 +58506,11 @@ stage.addEventListener('keydown', (e) => {
     }
   },true);
   var box=document.getElementById('giftBox66'),taps=0;
-  ['pointerdown','click'].forEach(function(ev){
-    box.addEventListener(ev,function(e){e.stopPropagation()},true);
-  });
-  box.addEventListener('click',function(){
+  /* 只拦 pointerdown 防旋转误触；click 不能在捕获阶段拦，
+     否则点在盒身子元素上事件被截断，下面的计数永远收不到（礼盒打不开的根源） */
+  box.addEventListener('pointerdown',function(e){e.stopPropagation()},true);
+  box.addEventListener('click',function(e){
+    e.stopPropagation();
     if(box.classList.contains('open66'))return;
     taps++;
     var r=box.getBoundingClientRect();
