@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>圣诞小游戏演示</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;min-height:100%;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#fff8e7;background:#0b2e1f}
+body{background:radial-gradient(circle at 20% 0,#1d5c3a 0,transparent 45%),radial-gradient(circle at 90% 20%,#14532d 0,transparent 40%),linear-gradient(180deg,#0e3b27,#071f15);min-height:100dvh;overflow-x:hidden}
+body:before{content:"❄ ✦ ❄ ✦ ❄ ✦ ❄ ✦ ❄ ✦ ❄ ✦";position:fixed;inset:8px 0 auto;text-align:center;letter-spacing:18px;opacity:.35;pointer-events:none;font-size:14px}
+.wrap{max-width:520px;margin:0 auto;padding:34px 18px 40px}
+h1{text-align:center;font-size:28px;margin:8px 0 6px;text-shadow:0 2px 12px #0008}
+.sub{text-align:center;opacity:.85;margin:0 0 24px;font-size:15px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.card{border:2px solid #d9b45b88;border-radius:20px;padding:20px 12px 16px;background:linear-gradient(160deg,#175c39,#0d3522);color:#fff8e7;font-size:17px;font-weight:700;cursor:pointer;box-shadow:0 8px 20px #0006,inset 0 1px 0 #ffffff33;position:relative}
+.card:active{transform:scale(.97)}
+.card .num{position:absolute;top:8px;left:10px;background:#c62828;color:#fff;width:26px;height:26px;line-height:26px;border-radius:50%;font-size:15px}
+.card .ico{font-size:44px;display:block;margin:8px 0}
+.card small{display:block;font-weight:400;opacity:.85;margin-top:6px;font-size:13px;line-height:1.4}
+.game{position:fixed;inset:0;background:linear-gradient(180deg,#0e3b27,#061a11);display:none;flex-direction:column;z-index:10}
+.game.on{display:flex}
+.bar{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
+.bar h2{flex:1;text-align:center;margin:0;font-size:20px}
+.btn{border:2px solid #d9b45b;border-radius:999px;background:#c62828;color:#fff;padding:9px 16px;font-size:15px;font-weight:700;cursor:pointer}
+.btn.green{background:#1b6b42}
+.btn:active{transform:scale(.96)}
+.stage{flex:1;position:relative;overflow:hidden;margin:0 10px calc(12px + env(safe-area-inset-bottom));border:2px solid #d9b45b66;border-radius:22px;background:radial-gradient(circle at 50% 0,#1e6b44,#0a2c1c 70%)}
+.hint{text-align:center;padding:4px 16px 10px;opacity:.9;font-size:15px}
+.score{position:absolute;top:12px;left:14px;background:#0007;border:1px solid #d9b45b;border-radius:999px;padding:6px 14px;font-weight:700;z-index:5}
+canvas.full{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.flash{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,#fff9c4cc,transparent 65%);opacity:0;z-index:6}
+.flash.go{animation:flash 1s ease-out}
+@keyframes flash{0%{opacity:0}25%{opacity:1}100%{opacity:0}}
+/* tree */
+#treeSvg{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation}
+.light{fill:#33523f;stroke:#0006;stroke-width:1;transition:all .25s}
+.light.lit{stroke:#fff8;filter:drop-shadow(0 0 7px currentColor)}
+#star{font-size:52px;fill:#8a7a3a;text-anchor:middle;transition:all .4s}
+#star.lit{fill:#ffd54f;filter:drop-shadow(0 0 18px #ffd54f)}
+.spark{position:absolute;pointer-events:none;font-size:22px;animation:spark 1.1s ease-out forwards;z-index:7}
+@keyframes spark{to{transform:translate(var(--dx),var(--dy)) scale(.3) rotate(160deg);opacity:0}}
+/* snowman */
+.zone{position:absolute;left:50%;transform:translateX(-50%);border:2px dashed #ffffff55;border-radius:50%}
+.ball{position:absolute;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#dceeff 60%,#a9c8e8);box-shadow:0 8px 16px #0007,inset -8px -10px 18px #9dbfdd88;cursor:grab;touch-action:none;z-index:3}
+.ball.placed{cursor:default}
+.acc{position:absolute;pointer-events:none;opacity:0;transform:scale(.4);transition:all .35s cubic-bezier(.2,1.6,.4,1);z-index:4}
+.acc.show{opacity:1;transform:scale(1)}
+.tools{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 10px 12px}
+.tools .btn{padding:9px 13px;font-size:15px}
+.tools .btn:disabled{opacity:.4}
+/* ice */
+#iceGrid{position:absolute;inset:56px 14px 14px;display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(6,1fr);gap:8px}
+.ice{border-radius:14px;background:linear-gradient(145deg,#dff4ff,#8fd0f2 55%,#5aa7d6);box-shadow:inset 0 2px 6px #fff,inset 0 -6px 10px #2f6f9e88,0 4px 8px #0006;display:flex;align-items:center;justify-content:center;font-size:34px;cursor:pointer;position:relative;overflow:hidden;user-select:none}
+.ice:after{content:"";position:absolute;inset:0;opacity:0;background:linear-gradient(35deg,transparent 46%,#fff 47%,transparent 49%),linear-gradient(-55deg,transparent 46%,#ffffffcc 47%,transparent 49%),linear-gradient(90deg,transparent 48%,#ffffff99 49%,transparent 51%)}
+.ice.c1:after{opacity:.55}.ice.c2:after{opacity:1}
+.ice.open{background:radial-gradient(circle,#fff8e1,#ffe082);cursor:default}
+.ice.open:after{display:none}
+.ice:active{transform:scale(.96)}
+/* clover */
+#cloverGrid{position:absolute;inset:56px 12px 12px;display:grid;grid-template-columns:repeat(6,1fr);align-content:space-evenly;justify-items:center}
+.cl{font-size:clamp(30px,9vw,44px);cursor:pointer;user-select:none;padding:4px;border-radius:50%;transition:all .25s}
+.cl:active{transform:scale(.9)}
+.cl.found{background:radial-gradient(circle,#fff59d,#ffd54f88 60%,transparent 72%);transform:scale(1.25);filter:drop-shadow(0 0 12px #ffd54f)}
+.cl.wrong{animation:shake .3s}
+@keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>🎄 圣诞小游戏演示</h1>
+<p class="sub">6 个都能玩，点进去试，挑喜欢的告诉我编号</p>
+<div class="grid">
+<button class="card" data-open="g1"><span class="num">1</span><span class="ico">🧦</span>接雪花<small>滑圣诞袜接雪花，金色加分</small></button>
+<button class="card" data-open="g2"><span class="num">2</span><span class="ico">🎄</span>点灯圣诞树<small>点树逐个亮灯，点满星星大亮</small></button>
+<button class="card" data-open="g3"><span class="num">3</span><span class="ico">⛄</span>堆雪人<small>拖雪球叠好，再放鼻子围巾帽子</small></button>
+<button class="card" data-open="g4"><span class="num">4</span><span class="ico">🧊</span>敲冰块找礼物<small>敲裂冰块，露出藏着的宝贝</small></button>
+<button class="card" data-open="g5"><span class="num">5</span><span class="ico">🎆</span>放烟花<small>点哪里炸哪里，长按大烟花</small></button>
+<button class="card" data-open="g6"><span class="num">6</span><span class="ico">🍀</span>找四叶草<small>满屏三叶草里藏了 5 片四叶草</small></button>
+</div>
+</div>
+
+<section class="game" id="g1">
+<div class="bar"><button class="btn" data-close>退出 ✕</button><h2>1 接雪花</h2><span style="width:74px"></span></div>
+<div class="hint">手指左右滑，圣诞袜接雪花，金色 +5，白色 +1，漏掉不扣</div>
+<div class="stage"><div class="score" id="score1">分数 0</div><canvas class="full" id="cv1"></canvas></div>
+</section>
+
+<section class="game" id="g2">
+<div class="bar"><button class="btn" data-close>退出 ✕</button><h2>2 点灯圣诞树</h2><button class="btn green" id="reset2">重置</button></div>
+<div class="hint">点圣诞树，灯一串串亮起来，点满树顶星星大亮</div>
+<div class="stage" id="stage2"><div class="score" id="score2">亮灯 0</div><div class="flash" id="flash2"></div>
+<svg id="treeSvg" viewBox="0 0 360 520" preserveAspectRatio="xMidYMid meet">
+<polygon points="180,60 255,210 105,210" fill="#1b6b42"/>
+<polygon points="180,150 285,330 75,330" fill="#175c39"/>
+<polygon points="180,250 315,450 45,450" fill="#124a2e"/>
+<rect x="162" y="450" width="36" height="42" rx="6" fill="#6d4c2f"/>
+<text id="star" x="180" y="62">★</text>
+<g id="lights"></g>
+</svg></div>
+</section>
+
+<section class="game" id="g3">
+<div class="bar"><button class="btn" data-close>退出 ✕</button><h2>3 堆雪人</h2><button class="btn green" id="reset3">重堆</button></div>
+<div class="hint">把 3 个雪球拖到虚线圈里叠好，再点下面按钮装扮</div>
+<div class="stage" id="stage3"><div class="flash" id="flash3"></div></div>
+<div class="tools">
+<button class="btn green" data-acc="eyes">👀 眼睛</button>
+<button class="btn green" data-acc="nose">🥕 鼻子</button>
+<button class="btn green" data-acc="scarf">🧣 围巾</button>
+<button class="btn green" data-acc="hat">🎩 帽子</button>
+</div>
+</section>
+
+<section class="game" id="g4">
+<div class="bar"><button class="btn" data-close>退出 ✕</button><h2>4 敲冰块找礼物</h2><button class="btn green" id="reset4">重敲</button></div>
+<div class="hint">手指敲冰块，敲几下裂开，看看藏了什么</div>
+<div class="stage"><div class="score" id="score4">找到 0</div><div id="iceGrid"></div></div>
+</section>
+
+<section class="game" id="g5">
+<div class="bar"><button class="btn" data-close>退出 ✕</button><h2>5 放烟花</h2><span style="width:74px"></span></div>
+<div class="hint">点哪里，烟花炸哪里；长按蓄力，松手大烟花</div>
+<div class="stage"><canvas class="full" id="cv5"></canvas></div>
+</section>
+
+<section class="game" id="g6">
+<div class="bar"><button class="btn" data-close>退出 ✕</button><h2>6 找四叶草</h2><button class="btn green" id="reset6">重开</button></div>
+<div class="hint">满屏三叶草里藏了 5 片四叶草，点中它</div>
+<div class="stage"><div class="score" id="score6">找到 0 / 5</div><div class="flash" id="flash6"></div><div id="cloverGrid"></div></div>
+</section>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+let current=null;
+$$("[data-open]").forEach(b=>b.onclick=()=>{current=b.dataset.open;$("#"+current).classList.add("on");startGame(current);});
+$$("[data-close]").forEach(b=>b.onclick=()=>{b.closest(".game").classList.remove("on");stopGame(current);current=null;});
+function startGame(id){if(id==="g1")start1();if(id==="g5")start5();}
+function stopGame(id){if(id==="g1")cancelAnimationFrame(raf1);if(id==="g5")cancelAnimationFrame(raf5);}
+function fit(cv){const r=cv.parentElement.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);if(cv.width!==Math.round(r.width*d)||cv.height!==Math.round(r.height*d)){cv.width=r.width*d;cv.height=r.height*d;}const c=cv.getContext("2d");c.setTransform(d,0,0,d,0,0);return[c,r.width,r.height];}
+function burst(stage,x,y,n=18){for(let i=0;i<n;i++){const s=document.createElement("span");s.className="spark";s.textContent=["✦","⭐","❄","✨"][i%4];s.style.left=x+"px";s.style.top=y+"px";const a=Math.random()*6.28,d=50+Math.random()*110;s.style.setProperty("--dx",Math.cos(a)*d+"px");s.style.setProperty("--dy",Math.sin(a)*d+"px");stage.appendChild(s);setTimeout(()=>s.remove(),1150);}}
+
+/* 1 接雪花 */
+let raf1,flakes=[],sockX=.5,score1=0,lastSpawn=0;
+const cv1=$("#cv1");
+cv1.addEventListener("pointermove",e=>{const r=cv1.getBoundingClientRect();sockX=Math.max(.06,Math.min(.94,(e.clientX-r.left)/r.width));});
+cv1.addEventListener("pointerdown",e=>{const r=cv1.getBoundingClientRect();sockX=Math.max(.06,Math.min(.94,(e.clientX-r.left)/r.width));});
+function start1(){flakes=[];score1=0;$("#score1").textContent="分数 0";cancelAnimationFrame(raf1);loop1(0);}
+function loop1(t){if(current!=="g1")return;const[c,W,H]=fit(cv1);c.clearRect(0,0,W,H);
+if(t-lastSpawn>420){lastSpawn=t;flakes.push({x:20+Math.random()*(W-40),y:-20,r:9+Math.random()*10,v:1.1+Math.random()*1.6,gold:Math.random()<.18,ph:Math.random()*6});}
+const sx=sockX*W,sy=H-64;
+flakes=flakes.filter(f=>{f.y+=f.v;f.x+=Math.sin(t/500+f.ph)*.7;
+if(f.y>sy-8&&f.y<sy+26&&Math.abs(f.x-sx)<46){score1+=f.gold?5:1;$("#score1").textContent="分数 "+score1;return false;}
+if(f.y>H+24)return false;
+c.font=f.r*2+"px serif";c.textAlign="center";c.fillStyle=f.gold?"#ffd54f":"#ffffff";c.shadowColor=f.gold?"#ffb300":"#b3e5fc";c.shadowBlur=f.gold?16:8;c.fillText("❄",f.x,f.y);c.shadowBlur=0;return true;});
+c.font="64px serif";c.textAlign="center";c.fillText("🧦",sx,sy+34);
+c.fillStyle="#ffffffcc";c.font="14px sans-serif";c.fillText("左右滑接雪花",W/2,H-8);
+raf1=requestAnimationFrame(loop1);}
+
+/* 2 点灯树 */
+const lightColors=["#ff5252","#ffd54f","#69f0ae","#40c4ff","#ff80ab","#b388ff"];
+let litCount=0;const lightEls=[];
+(function(){const g=$("#lights");let rows=[[105,150,195],[150,105,255],[205,90,270],[265,80,280],[325,70,290],[390,60,300]];
+rows.forEach((row,ri)=>{const[y,x1,x2]=row,n=4+ri;for(let i=0;i<n;i++){const c=document.createElementNS("http://www.w3.org/2000/svg","circle");
+c.setAttribute("cx",x1+(x2-x1)*(n===1?.5:i/(n-1)));c.setAttribute("cy",y+Math.sin(i*1.7+ri)*10);c.setAttribute("r",10);
+c.setAttribute("class","light");c.dataset.color=lightColors[(ri+i)%lightColors.length];g.appendChild(c);lightEls.push(c);}});})();
+function reset2(){litCount=0;lightEls.forEach(l=>{l.classList.remove("lit");l.style.fill="";l.style.color="";});$("#star").classList.remove("lit");$("#score2").textContent="亮灯 0 / "+lightEls.length;}
+$("#treeSvg").addEventListener("pointerdown",e=>{if(litCount>=lightEls.length)return;
+for(let k=0;k<3&&litCount<lightEls.length;k++){const l=lightEls[litCount++];l.classList.add("lit");l.style.fill=l.dataset.color;l.style.color=l.dataset.color;}
+$("#score2").textContent="亮灯 "+litCount+" / "+lightEls.length;
+if(litCount>=lightEls.length){$("#star").classList.add("lit");const st=$("#stage2"),r=st.getBoundingClientRect();
+$("#flash2").classList.remove("go");void $("#flash2").offsetWidth;$("#flash2").classList.add("go");
+burst(st,r.width/2,70,26);burst(st,r.width*.25,r.height*.4,16);burst(st,r.width*.75,r.height*.4,16);}});
+$("#reset2").onclick=reset2;reset2();
+
+/* 3 堆雪人 */
+const stage3=$("#stage3");let placed=0,accDone=new Set();
+const ballDefs=[{size:150,zoneY:.62},{size:112,zoneY:.40},{size:78,zoneY:.235}];
+function reset3(){stage3.querySelectorAll(".ball,.zone,.acc").forEach(e=>e.remove());placed=0;accDone.clear();
+$$("[data-acc]").forEach(b=>b.disabled=true);
+const W=stage3.clientWidth,H=stage3.clientHeight;
+ballDefs.forEach((d,i)=>{const z=document.createElement("div");z.className="zone";z.style.width=z.style.height=d.size+"px";
+z.style.top=(H*d.zoneY-d.size/2)+"px";stage3.appendChild(z);});
+ballDefs.forEach((d,i)=>{const b=document.createElement("div");b.className="ball";b.style.width=b.style.height=d.size+"px";
+b.style.left=(W*(.18+.32*i)-d.size/2)+"px";b.style.top=(H-d.size-14)+"px";b.dataset.i=i;stage3.appendChild(b);dragBall(b,d);});
+const accs={eyes:["👀",44,.20],nose:["🥕",40,.245],scarf:["🧣",76,.315],hat:["🎩",72,.115]};
+Object.entries(accs).forEach(([k,[ico,fs,y]])=>{const a=document.createElement("div");a.className="acc";a.id="acc-"+k;a.textContent=ico;
+a.style.fontSize=fs+"px";a.style.left="50%";a.style.marginLeft=(-fs/2+(k==="nose"?16:0))+"px";a.style.top=(H*y-fs/2)+"px";stage3.appendChild(a);});}
+function dragBall(b,d){let dx,dy,drag=false;
+b.addEventListener("pointerdown",e=>{if(b.classList.contains("placed"))return;drag=true;b.setPointerCapture(e.pointerId);const r=b.getBoundingClientRect();dx=e.clientX-r.left;dy=e.clientY-r.top;b.style.zIndex=9;});
+b.addEventListener("pointermove",e=>{if(!drag)return;const r=stage3.getBoundingClientRect();
+b.style.left=(e.clientX-r.left-dx)+"px";b.style.top=(e.clientY-r.top-dy)+"px";});
+b.addEventListener("pointerup",()=>{if(!drag)return;drag=false;const W=stage3.clientWidth,H=stage3.clientHeight;
+const cx=parseFloat(b.style.left)+d.size/2,cy=parseFloat(b.style.top)+d.size/2;
+if(Math.abs(cx-W/2)<80&&Math.abs(cy-H*d.zoneY)<80){b.style.left=(W/2-d.size/2)+"px";b.style.top=(H*d.zoneY-d.size/2)+"px";
+b.classList.add("placed");placed++;if(placed===3)$$("[data-acc]").forEach(x=>x.disabled=false);}});}
+$$("[data-acc]").forEach(b=>b.onclick=()=>{const k=b.dataset.acc;$("#acc-"+k).classList.add("show");b.disabled=true;accDone.add(k);
+if(accDone.size===4){const r=stage3.getBoundingClientRect();$("#flash3").classList.remove("go");void $("#flash3").offsetWidth;$("#flash3").classList.add("go");burst(stage3,r.width/2,r.height*.35,24);}});
+$("#reset3").onclick=reset3;
+new ResizeObserver(()=>{if(current==="g3"&&placed===0)reset3();}).observe(stage3);
+
+/* 4 敲冰块 */
+const prizes=["⭐","🍀","🐸","🎁","❄️","🔔","🧦","🍬"];let found4=0;
+function reset4(){found4=0;$("#score4").textContent="找到 0";const g=$("#iceGrid");g.innerHTML="";
+for(let i=0;i<30;i++){const d=document.createElement("div");d.className="ice";d.dataset.hits=0;d.dataset.need=2+Math.floor(Math.random()*2);
+d.dataset.prize=prizes[Math.floor(Math.random()*prizes.length)];
+d.onclick=()=>{if(d.classList.contains("open"))return;const h=+d.dataset.hits+1;d.dataset.hits=h;
+if(h>=+d.dataset.need){d.classList.add("open");d.textContent=d.dataset.prize;found4++;$("#score4").textContent="找到 "+found4;}
+else d.className="ice c"+h;};g.appendChild(d);}}
+$("#reset4").onclick=reset4;reset4();
+
+/* 5 放烟花 */
+let raf5,parts=[],rockets=[],pressT=0,pressPos=null;
+const cv5=$("#cv5"),fwColors=["#ff5252","#ffd54f","#69f0ae","#40c4ff","#ff80ab","#ffffff"];
+function explode(x,y,big){const n=big?150:70,col=fwColors[Math.floor(Math.random()*fwColors.length)];
+for(let i=0;i<n;i++){const a=Math.random()*6.28,v=(big?2.2:1.4)+Math.random()*(big?4.4:2.8);
+parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1,col:Math.random()<.7?col:fwColors[Math.floor(Math.random()*fwColors.length)]});}}
+cv5.addEventListener("pointerdown",e=>{pressT=Date.now();const r=cv5.getBoundingClientRect();pressPos=[e.clientX-r.left,e.clientY-r.top];});
+cv5.addEventListener("pointerup",e=>{if(!pressPos)return;const r=cv5.getBoundingClientRect();
+explode(e.clientX-r.left,e.clientY-r.top,Date.now()-pressT>450);pressPos=null;});
+function start5(){parts=[];cancelAnimationFrame(raf5);loop5();}
+function loop5(){if(current!=="g5")return;const[c,W,H]=fit(cv5);
+c.fillStyle="rgba(6,26,17,.28)";c.fillRect(0,0,W,H);
+if(Math.random()<.012)explode(40+Math.random()*(W-80),60+Math.random()*H*.45,false);
+if(pressPos){const s=Math.min(46,10+(Date.now()-pressT)/18);c.beginPath();c.arc(pressPos[0],pressPos[1],s,0,6.29);
+c.strokeStyle="#ffd54f";c.lineWidth=3;c.stroke();c.font="22px serif";c.textAlign="center";c.fillText("✨",pressPos[0],pressPos[1]+7);}
+parts=parts.filter(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.035;p.vx*=.985;p.life-=.012;if(p.life<=0)return false;
+c.globalAlpha=p.life;c.fillStyle=p.col;c.shadowColor=p.col;c.shadowBlur=10;c.beginPath();c.arc(p.x,p.y,2.6,0,6.29);c.fill();c.shadowBlur=0;c.globalAlpha=1;return true;});
+raf5=requestAnimationFrame(loop5);}
+
+/* 6 找四叶草 */
+let found6=0;
+function reset6(){found6=0;$("#score6").textContent="找到 0 / 5";const g=$("#cloverGrid");g.innerHTML="";
+const total=48,lucky=new Set();while(lucky.size<5)lucky.add(Math.floor(Math.random()*total));
+for(let i=0;i<total;i++){const d=document.createElement("div");d.className="cl";const isLucky=lucky.has(i);
+d.textContent=isLucky?"🍀":"☘️";
+d.onclick=()=>{if(d.classList.contains("found"))return;
+if(isLucky){d.classList.add("found");found6++;$("#score6").textContent="找到 "+found6+" / 5";
+if(found6===5){const st=$("#flash6").parentElement,r=st.getBoundingClientRect();
+$("#flash6").classList.remove("go");void $("#flash6").offsetWidth;$("#flash6").classList.add("go");burst(st,r.width/2,r.height/2,26);}}
+else{d.classList.remove("wrong");void d.offsetWidth;d.classList.add("wrong");}};g.appendChild(d);}}
+$("#reset6").onclick=reset6;reset6();
+</script>
+</body>
+</html>
