@@ -58581,17 +58581,60 @@ stage.addEventListener('keydown', (e) => {
     ctx.setTransform(dpr,0,0,dpr,0,0);
   }
   window.addEventListener('resize',function(){if(document.body.classList.contains('drawSnow66'))resize()});
-  function flake(x,y,r,rot,alpha){
+  function flake(x,y,r,rot,alpha,tw){
     ctx.save();ctx.translate(x,y);ctx.rotate(rot);
-    ctx.strokeStyle='rgba(244,251,255,'+alpha+')';
-    ctx.lineWidth=Math.max(1,r*.16);ctx.lineCap='round';
-    ctx.shadowColor='rgba(150,220,255,.9)';ctx.shadowBlur=r*.9;
+    /* 柔和冰晶光晕：边缘不硬，像真雪反光 */
+    var halo=ctx.createRadialGradient(0,0,0,0,0,r*1.55);
+    halo.addColorStop(0,'rgba(220,242,255,'+(alpha*.34*tw)+')');
+    halo.addColorStop(.55,'rgba(170,220,255,'+(alpha*.13*tw)+')');
+    halo.addColorStop(1,'rgba(170,220,255,0)');
+    ctx.fillStyle=halo;ctx.beginPath();ctx.arc(0,0,r*1.55,0,Math.PI*2);ctx.fill();
+    ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.shadowColor='rgba(160,225,255,.85)';ctx.shadowBlur=Math.min(7,r*.55);
     for(var i=0;i<6;i++){
-      ctx.rotate(Math.PI/3);
-      ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-r);
-      ctx.moveTo(0,-r*.58);ctx.lineTo(-r*.3,-r*.82);
-      ctx.moveTo(0,-r*.58);ctx.lineTo(r*.3,-r*.82);ctx.stroke();
+      ctx.save();ctx.rotate(i*Math.PI/3);
+      /* 主枝：根部粗、尖端细 */
+      ctx.strokeStyle='rgba(248,253,255,'+alpha+')';
+      ctx.lineWidth=Math.max(.8,r*.15);
+      ctx.beginPath();ctx.moveTo(0,-r*.1);ctx.lineTo(0,-r*.62);ctx.stroke();
+      ctx.lineWidth=Math.max(.55,r*.09);
+      ctx.beginPath();ctx.moveTo(0,-r*.6);ctx.lineTo(0,-r);ctx.stroke();
+      /* 三级侧枝，越靠尖端越短，像真六角冰晶的树枝状结晶 */
+      var lv=[[.34,.34],[.56,.29],[.76,.2]];
+      for(var j=0;j<3;j++){
+        var by=-r*lv[j][0],bl=r*lv[j][1];
+        ctx.strokeStyle='rgba(238,249,255,'+(alpha*(.92-j*.13))+')';
+        ctx.lineWidth=Math.max(.5,r*(.105-j*.022));
+        ctx.beginPath();
+        ctx.moveTo(0,by);ctx.lineTo(-bl,by-bl*.82);
+        ctx.moveTo(0,by);ctx.lineTo(bl,by-bl*.82);
+        ctx.stroke();
+        if(r>=7){ /* 大雪花再加一层小分叉 */
+          ctx.lineWidth=Math.max(.4,r*.05);
+          ctx.beginPath();
+          ctx.moveTo(-bl*.55,by-bl*.45);ctx.lineTo(-bl*.82,by-bl*.95);
+          ctx.moveTo(bl*.55,by-bl*.45);ctx.lineTo(bl*.82,by-bl*.95);
+          ctx.stroke();
+        }
+      }
+      /* 尖端小叉 */
+      ctx.lineWidth=Math.max(.45,r*.06);
+      ctx.beginPath();
+      ctx.moveTo(0,-r*.92);ctx.lineTo(-r*.1,-r*1.04);
+      ctx.moveTo(0,-r*.92);ctx.lineTo(r*.1,-r*1.04);
+      ctx.stroke();
+      ctx.restore();
     }
+    /* 中心六角核 + 闪烁微光点 */
+    ctx.shadowBlur=0;
+    ctx.strokeStyle='rgba(255,255,255,'+(alpha*.95)+')';
+    ctx.lineWidth=Math.max(.6,r*.09);
+    ctx.beginPath();
+    for(var k=0;k<6;k++){var an=k*Math.PI/3+Math.PI/6;
+      ctx[k?'lineTo':'moveTo'](Math.cos(an)*r*.17,Math.sin(an)*r*.17)}
+    ctx.closePath();ctx.stroke();
+    ctx.fillStyle='rgba(255,255,255,'+(alpha*.9*tw)+')';
+    ctx.beginPath();ctx.arc(0,0,Math.max(.8,r*.07),0,Math.PI*2);ctx.fill();
     ctx.restore();
   }
   function tick(){
@@ -58602,9 +58645,15 @@ stage.addEventListener('keydown', (e) => {
     parts=parts.filter(function(p){return now-p.born<p.life&&p.y<H+40});
     parts.forEach(function(p){
       var age=(now-p.born)/p.life;
-      if(age>.42){p.vy+=.018;p.y+=p.vy;p.x+=p.vx+Math.sin(now*.002+p.seed)*.35}
-      p.rot+=p.rotV;
-      var a=Math.max(0,Math.min(1,(1-age)*1.7))*p.alpha;
+      if(age>.42){ /* 飘落：重力+左右摆动+轻微旋转，大小不同落速不同 */
+        p.vy=Math.min(p.vy+.014*(0.6+p.r*.07),.55+p.r*.11);
+        p.y+=p.vy;
+        p.x+=p.vx+Math.sin(now*p.swayF+p.seed)*p.swayA;
+      }
+      p.rot+=p.rotV*(age>.42?1.7:.7);
+      var fadeIn=Math.min(1,age*9),fadeOut=Math.min(1,(1-age)*2.1);
+      var tw=.78+.22*Math.sin(now*p.twF+p.seed*3.1); /* 微光闪烁 */
+      var a=Math.max(0,fadeIn*fadeOut)*p.alpha;
       if(p.star){
         ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);
         ctx.fillStyle='rgba(255,217,74,'+a+')';
@@ -58613,11 +58662,18 @@ stage.addEventListener('keydown', (e) => {
         for(var i=0;i<10;i++){var rr=i%2?p.r*.42:p.r,an=i*Math.PI/5-Math.PI/2;
           ctx[i?'lineTo':'moveTo'](Math.cos(an)*rr,Math.sin(an)*rr)}
         ctx.closePath();ctx.fill();ctx.restore();
-      }else if(p.r>=5.2){flake(p.x,p.y,p.r,p.rot,a)}
-      else{
-        ctx.save();ctx.globalAlpha=a;ctx.fillStyle=p.ice?'#bfe9ff':'#ffffff';
-        ctx.shadowColor='rgba(150,220,255,.95)';ctx.shadowBlur=7;
-        ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();ctx.restore();
+      }else if(p.r>=4.4){flake(p.x,p.y,p.r,p.rot,a,tw)}
+      else{ /* 小冰晶粒：不规则椭圆+柔边光晕，带闪烁 */
+        ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);
+        var g=ctx.createRadialGradient(0,0,0,0,0,p.r*2.6);
+        g.addColorStop(0,'rgba(255,255,255,'+(a*.95*tw)+')');
+        g.addColorStop(.4,p.ice?'rgba(191,233,255,'+(a*.55)+')':'rgba(240,250,255,'+(a*.55)+')');
+        g.addColorStop(1,'rgba(190,230,255,0)');
+        ctx.fillStyle=g;ctx.beginPath();
+        ctx.ellipse(0,0,p.r*2.6,p.r*2.1,0,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle='rgba(255,255,255,'+(a*tw)+')';
+        ctx.beginPath();ctx.ellipse(0,0,p.r,p.r*p.squash,0,0,Math.PI*2);ctx.fill();
+        ctx.restore();
       }
     });
     if(parts.length||drawing)raf=requestAnimationFrame(tick);
@@ -58625,13 +58681,17 @@ stage.addEventListener('keydown', (e) => {
   function ensureTick(){if(!raf)raf=requestAnimationFrame(tick)}
   function spawn(x,y,speed){
     var fast=Math.min(1,speed/2.4);
-    var r=(1-fast)*6.4+fast*2.1+Math.random()*1.7;
-    parts.push({x:x+(Math.random()-.5)*7,y:y+(Math.random()-.5)*7,r:r,
-      rot:Math.random()*Math.PI,rotV:(Math.random()-.5)*.025,
-      vx:(Math.random()-.5)*.35,vy:.12+Math.random()*.35,
-      born:performance.now(),life:2600+Math.random()*1900,
-      alpha:.72+Math.random()*.28,ice:Math.random()<.38,seed:Math.random()*9});
-    if(parts.length>900)parts.splice(0,parts.length-900);
+    var layer=Math.pow(Math.random(),1.6); /* 多数偏小、少数大片，大小层次 */
+    var r=(1-fast)*(3.6+layer*7.6)+fast*(1.1+layer*3.1);
+    var spread=4+layer*9;
+    parts.push({x:x+(Math.random()-.5)*spread,y:y+(Math.random()-.5)*spread,r:r,
+      rot:Math.random()*Math.PI,rotV:(Math.random()-.5)*(.012+layer*.03),
+      vx:(Math.random()-.5)*.3,vy:.08+Math.random()*.3,
+      swayA:.14+Math.random()*.4,swayF:.0011+Math.random()*.0016,
+      twF:.004+Math.random()*.008,squash:.62+Math.random()*.38,
+      born:performance.now(),life:2800+Math.random()*2200,
+      alpha:.55+layer*.45,ice:Math.random()<.42,seed:Math.random()*9});
+    if(parts.length>760)parts.splice(0,parts.length-760);
     ensureTick();
   }
   function burst(x,y){
@@ -58640,6 +58700,7 @@ stage.addEventListener('keydown', (e) => {
       parts.push({x:x+Math.cos(an)*d*.22,y:y+Math.sin(an)*d*.22,
         r:5+Math.random()*9,rot:Math.random()*Math.PI,rotV:(Math.random()-.5)*.08,
         vx:Math.cos(an)*.75,vy:Math.sin(an)*.55-.25,
+        swayA:.3,swayF:.0018,twF:.009,squash:.8,
         born:performance.now(),life:1500+Math.random()*900,
         alpha:1,star:i%2===0,ice:true,seed:Math.random()*9});
     }
@@ -58707,6 +58768,132 @@ stage.addEventListener('keydown', (e) => {
     e.preventDefault();e.stopPropagation();
     parts=[];ctx.clearRect(0,0,W,H);
   });
+})();
+</script>
+
+<style>
+  /* 2026-12-24 三处积雪变薄垂边 + 礼盒下移与打开卡片UI */
+  /* 积雪变薄：顶部只留薄薄一层起伏，两边雪檐垂挂包住UI边角 */
+  #topTitle46{padding-top:8px}
+  #clickCount46{padding-top:10px}
+  #topTitle46::before,#clickCount46::before,#countBar47::before{
+    background:
+      radial-gradient(circle at 12% 22%,#fff 0 1.1px,transparent 1.7px),
+      radial-gradient(circle at 34% 12%,rgba(255,255,255,.95) 0 .9px,transparent 1.5px),
+      radial-gradient(circle at 57% 20%,#fff 0 1.1px,transparent 1.7px),
+      radial-gradient(circle at 79% 11%,rgba(255,255,255,.95) 0 .9px,transparent 1.5px),
+      radial-gradient(circle at 93% 24%,#fff 0 1px,transparent 1.6px),
+      /* 两边垂挂的雪檐：从顶边沿两侧垂下包住边角 */
+      radial-gradient(ellipse 13px 17px at 1.5% 62%,#ffffff 52%,rgba(255,255,255,0) 74%),
+      radial-gradient(ellipse 10px 13px at 4.5% 78%,#f2f9ff 52%,rgba(255,255,255,0) 74%),
+      radial-gradient(ellipse 13px 17px at 98.5% 62%,#ffffff 52%,rgba(255,255,255,0) 74%),
+      radial-gradient(ellipse 10px 13px at 95.5% 78%,#f2f9ff 52%,rgba(255,255,255,0) 74%),
+      /* 顶部薄雪面起伏 */
+      radial-gradient(ellipse 16% 62% at 8% 34%,#ffffff 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 20% 74% at 27% 30%,#ffffff 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 17% 58% at 47% 35%,#fdfefe 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 21% 78% at 66% 29%,#ffffff 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 16% 60% at 84% 34%,#fdfefe 56%,rgba(255,255,255,0) 76%),
+      linear-gradient(180deg,#ffffff 0%,#f4fbff 52%,#dcefff 84%,#c9e4f7 100%);
+    background-size:auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,100% 7px;
+    background-repeat:no-repeat;
+    box-shadow:0 2px 3px rgba(50,100,140,.3),
+      inset 0 1px 1px rgba(255,255,255,.95),inset 0 -2px 3px rgba(140,190,230,.55);
+    filter:drop-shadow(0 1px 1px rgba(90,140,180,.32))}
+  #topTitle46::before,#clickCount46::before{left:-3px;right:-3px;top:-5px;height:17px;border-radius:99px;z-index:2}
+  #countBar47::before{left:-6px;right:-6px;top:-5px;height:19px;z-index:3}
+  /* 雪檐下沿小雪舌：两边垂得更明显，中间只零星几点 */
+  #topTitle46::after,#clickCount46::after,#countBar47::after{
+    content:'';position:absolute;left:0;right:0;top:0;height:15px;z-index:2;pointer-events:none;
+    background:
+      radial-gradient(ellipse 8px 13px at 1% 0%,#ffffff 54%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 6px 10px at 5% 0%,#f4faff 54%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 8px 13px at 99% 0%,#ffffff 54%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 6px 10px at 95% 0%,#f4faff 54%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 7px 5px at 24% 0%,#ffffff 54%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 8px 5px at 52% 0%,#f7fcff 54%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 7px 5px at 76% 0%,#ffffff 54%,rgba(255,255,255,0) 76%);
+    filter:drop-shadow(0 2px 2px rgba(90,140,180,.38))}
+  #countBar47::after{top:2px;height:16px;z-index:3}
+  /* 礼盒再往下移一点，与冒号文字拉开间距 */
+  #giftBox66{top:calc(env(safe-area-inset-top,0px) + 7dvh + clamp(92px,25vw,124px) + 30px)}
+  /* 礼盒打开的卡片UI：空白卡面，等以后填内容 */
+  #giftCard66{position:absolute;left:50%;bottom:20px;z-index:4;
+    width:min(62vw,232px);height:124px;box-sizing:border-box;
+    transform:translate(-50%,64px) scale(.62) rotate(-3deg);
+    opacity:0;pointer-events:none;
+    transition:transform .85s cubic-bezier(.2,1.35,.35,1),opacity .55s ease;
+    border-radius:14px;padding:12px;
+    background:
+      radial-gradient(circle at 8% 10%,rgba(255,217,74,.35) 0 2px,transparent 3px),
+      radial-gradient(circle at 92% 14%,rgba(255,217,74,.3) 0 2px,transparent 3px),
+      radial-gradient(circle at 12% 90%,rgba(76,201,240,.22) 0 2px,transparent 3px),
+      linear-gradient(165deg,#fffdf4 0%,#fdf3d8 52%,#f7e7bd 100%);
+    border:2px solid #d9a93f;
+    box-shadow:0 0 0 3px rgba(255,248,220,.9),0 0 0 5px rgba(185,130,31,.55),
+      0 18px 30px rgba(35,20,45,.42),0 0 26px rgba(255,217,74,.5),
+      inset 0 2px 4px rgba(255,255,255,.95),inset 0 -8px 14px rgba(205,165,80,.28)}
+  #giftCard66.show66{transform:translate(-50%,0) scale(1) rotate(-1.2deg);
+    opacity:1;pointer-events:auto}
+  /* 卡片顶部积雪边 */
+  #giftCard66::before{content:'';position:absolute;left:8px;right:8px;top:-7px;height:11px;
+    border-radius:99px;pointer-events:none;
+    background:
+      radial-gradient(ellipse 30px 11px at 14% 108%,#fff 56%,rgba(255,255,255,0) 74%),
+      radial-gradient(ellipse 40px 13px at 46% 112%,#fff 56%,rgba(255,255,255,0) 74%),
+      radial-gradient(ellipse 30px 11px at 80% 108%,#fff 56%,rgba(255,255,255,0) 74%),
+      linear-gradient(180deg,#fff,#dcefff 80%,#bcdcf5);
+    box-shadow:0 2px 3px rgba(70,120,165,.32),inset 0 -2px 3px rgba(140,190,230,.6)}
+  /* 卡片内空白区：只有淡淡的横线，不写任何字 */
+  #giftCard66 .blank66{position:absolute;left:18px;right:18px;top:24px;bottom:18px;
+    border:1.5px dashed rgba(185,130,31,.5);border-radius:9px;
+    background:repeating-linear-gradient(180deg,transparent 0 21px,rgba(185,140,60,.16) 21px 22px)}
+  /* 角落冬青点缀 */
+  #giftCard66 .holly66{position:absolute;width:26px;height:20px;pointer-events:none}
+  #giftCard66 .holly66::before,#giftCard66 .holly66::after{content:'';position:absolute;
+    width:15px;height:9px;border-radius:99px 2px 99px 2px;
+    background:linear-gradient(120deg,#2e9e57,#14532d);
+    box-shadow:inset 0 1px 1px rgba(255,255,255,.5)}
+  #giftCard66 .holly66::before{left:0;top:5px;transform:rotate(-28deg)}
+  #giftCard66 .holly66::after{right:0;top:5px;transform:rotate(28deg) scaleX(-1)}
+  #giftCard66 .holly66 i{position:absolute;left:50%;top:8px;width:7px;height:7px;
+    transform:translateX(-50%);border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#ffb3ba,#d62839 62%,#8f1220);
+    box-shadow:8px 3px 0 -1px #c1272d,-8px 3px 0 -1px #c1272d,0 1px 3px rgba(90,10,20,.5)}
+  #giftCard66 .hollyL66{left:7px;bottom:6px}
+  #giftCard66 .hollyR66{right:7px;bottom:6px;transform:scaleX(-1)}
+  #giftCard66 .giftCardClose66{position:absolute;right:5px;top:5px;z-index:2;
+    width:26px;height:26px;padding:0;border-radius:50%;cursor:pointer;
+    border:1.5px solid rgba(185,130,31,.75);color:#8a5a12;
+    background:radial-gradient(circle at 35% 30%,#fffdf4,#f7e7bd);
+    font:800 13px/1 "PingFang SC","Microsoft YaHei",sans-serif;
+    box-shadow:0 2px 5px rgba(120,80,20,.35),inset 0 1px 1px rgba(255,255,255,.9);
+    -webkit-tap-highlight-color:transparent}
+  @media (prefers-reduced-motion:reduce){#giftCard66{transition:opacity .2s}}
+</style>
+<script>
+(function(){
+  var box=document.getElementById('giftBox66');
+  if(!box||document.getElementById('giftCard66'))return;
+  var card=document.createElement('div');
+  card.id='giftCard66';card.setAttribute('role','button');
+  card.setAttribute('aria-label','空白卡片，点一下收回礼盒');
+  card.innerHTML='<div class="blank66"></div>'+
+    '<span class="holly66 hollyL66"><i></i></span>'+
+    '<span class="holly66 hollyR66"><i></i></span>'+
+    '<button class="giftCardClose66" type="button" aria-label="收回卡片">✕</button>';
+  box.appendChild(card);
+  var shown=false;
+  function show(){shown=true;card.classList.add('show66')}
+  function hide(){shown=false;card.classList.remove('show66')}
+  /* 捕获阶段监听：原有礼盒点击逻辑照常跑，这里只管卡片显隐 */
+  box.addEventListener('click',function(){
+    if(shown){hide();return}                 /* 点卡片/礼盒：收回盒内 */
+    if(box.classList.contains('open66')){show();return} /* 再点礼盒：重新升起 */
+    setTimeout(function(){                   /* 第3下打开后，卡片从盒内升起 */
+      if(box.classList.contains('open66')&&!shown)show();
+    },420);
+  },true);
 })();
 </script>
 <div style="position:fixed;left:3px;bottom:2px;font-size:5px;line-height:1;color:rgba(255,255,255,0.35);z-index:4;pointer-events:none;user-select:none;">我喜欢你</div>
