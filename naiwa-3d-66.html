@@ -2829,7 +2829,7 @@ function shader30Metrics() {
 // 4) 拖动弹簧 k=340、d=26，匀速拖时抓取点滞后约 d/k*速度；
 // 5) 斜拖时横向挤压项 0.15*ay 没进位移补偿，反方向边会挪。
 const DRAG29 = { max: 0.5, dead: 6, refPx: 240, refH: 720,
-                 softFrom: 0.38, kDrag: 1100, dDrag: 58,
+                 softFrom: 0.30, kDrag: 1100, dDrag: 58,
                  kFree: 150, dFree: 6.5, rx: 1.02, ry: 1.38 };
 // 软上限：0.38 以前和旧版一样线性，之后越拉越费劲、渐近 0.5，
 // 交界处斜率连续（=1），没有硬墙；拉 120px 约到 0.456。
@@ -58169,25 +58169,98 @@ document.getElementById('stiffness41').addEventListener('input', (e) => {
 document.getElementById('damping41').addEventListener('input', (e) => {
   spring41.d = spring41Params(spring41.k, e.target.value).d;
 });
+
+// ---- 2026-12-24 拖拽感优化 1-4（认真版，防塑料感）----
+// 旧版是整组 scale 缩放：整只均匀拉、像塑料。改顶点级软变形：
+// 以抓取点为中心高斯权重衰减（近处拉得多、远处渐少，像橡皮泥），
+// 沿拖动方向单侧门控（反方向边基本不动），拉长时横向+纵深微微
+// 变细保体积（果冻黏土感）。变形在世界空间算，屏幕方向单侧拉伸
+// 原则保留；权重曲线全程光滑，无折面。
+const DRAG66U = {
+  uDragVec: { value: new THREE.Vector3(0, 0, 0) },
+  uGrab: { value: new THREE.Vector3(0, -0.2, 0.6) },
+};
+(function installDrag66() {
+  const mats = new Set();
+  frog.traverse((o) => {
+    if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material])
+      .forEach((m) => mats.add(m));
+  });
+  for (const m of mats) {
+    const prev = m.onBeforeCompile;
+    const prevKey66 = m.customProgramCacheKey();
+    m.onBeforeCompile = (shader, renderer) => {
+      if (prev) prev(shader, renderer);
+      shader.uniforms.uDragVec = DRAG66U.uDragVec;
+      shader.uniforms.uGrab = DRAG66U.uGrab;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>
+          uniform vec3 uDragVec;
+          uniform vec3 uGrab;
+          float dragWeight66(vec3 wp) {
+            vec3 rel = wp - uGrab;
+            rel.z *= 0.7;
+            float dl = length(uDragVec.xy) + 1e-5;
+            vec2 dir = uDragVec.xy / dl;
+            float s = dot(wp.xy - uGrab.xy, dir);
+            float gate = smoothstep(-1.35, -0.05, s);
+            float local = exp(-dot(rel, rel) / (2.0 * 0.62 * 0.62));
+            float vert = exp(-rel.y * rel.y / (2.0 * 1.1 * 1.1));
+            float w = 0.94 * local + 0.32 * gate * vert;
+            return clamp(w * mix(0.05, 1.0, pow(gate, 1.5)), 0.0, 1.0);
+          }`)
+        .replace('#include <project_vertex>', `
+          vec4 wp66 = modelMatrix * vec4(transformed, 1.0);
+          float w66 = dragWeight66(wp66.xyz);
+          float dl66 = length(uDragVec.xy);
+          vec2 dir66 = dl66 > 1e-5 ? uDragVec.xy / dl66 : vec2(1.0, 0.0);
+          vec2 perp66 = vec2(-dir66.y, dir66.x);
+          float pd66 = dot(wp66.xy - uGrab.xy, perp66);
+          float local66 = exp(-pow(distance(wp66.xy, uGrab.xy), 2.0)
+                              / (2.0 * 0.62 * 0.62));
+          vec3 disp66 = vec3(uDragVec.xy * w66, 0.0);
+          disp66.xy += perp66 * (-pd66 * 0.16 * dl66 * local66);
+          disp66.z += -(wp66.z - uGrab.z) * 0.20 * dl66 * local66;
+          vec4 mvPosition = viewMatrix * (wp66 + vec4(disp66, 0.0));
+          gl_Position = projectionMatrix * mvPosition;`);
+    };
+    m.customProgramCacheKey = () => 'drag66|' + prevKey66;
+    m.needsUpdate = true;
+  }
+})();
 const raycaster = new THREE.Raycaster();
 const stretch = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, active: false };
 let down = null;
-function hitBody(e) {
+function hitBodyPoint66(e) {
   const r = renderer.domElement.getBoundingClientRect();
   const ndc = new THREE.Vector2(
     ((e.clientX - r.left) / r.width) * 2 - 1,
     -((e.clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
-  return raycaster.intersectObject(frog, true).length > 0;
+  const hits = raycaster.intersectObject(frog, true);
+  for (const h of hits) {           // 跳过隐藏的旧版对比网格
+    let o = h.object, vis = true;
+    while (o) { if (!o.visible) { vis = false; break; } o = o.parent; }
+    if (vis) return h.point;
+  }
+  return null;
 }
+function hitBody(e) { return !!hitBodyPoint66(e); }
 stage.addEventListener('pointerdown', (e) => {
+  const gp = hitBodyPoint66(e);
   down = { x: e.clientX, y: e.clientY, yaw, pitch, t: performance.now(),
-           onBody: hitBody(e) };
+           onBody: !!gp };
+  if (gp) { // 抓哪里从哪里拉：抓取点喂给顶点变形
+    DRAG66U.uGrab.value.copy(gp);
+    stretch.grabY = gp.y;
+  }
   stage.setPointerCapture(e.pointerId);
 });
 stage.addEventListener('pointermove', (e) => {
   if (!down) return;
-  const dx = e.clientX - down.x, dy = e.clientY - down.y;
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+  const lastEv = evs && evs.length ? evs[evs.length - 1] : e;
+  const dx = lastEv.clientX - down.x, dy = lastEv.clientY - down.y;
   if (down.onBody && Math.hypot(dx, dy) > 6) {
     stretch.active = true;
     // 第29课：死区扣除+软上限+按舞台高度/缩放换算；旧版写死 240px 硬截断
@@ -58275,15 +58348,38 @@ function applyStretch(now) {
   // 第29课：弹簧拆成 <=1/240s 小步积分（帧率不影响手感），
   // 拖动时更硬更跟手、松手参数不变；位移补偿含横向挤压项，
   // 斜拖时反方向边真正不动。旧版一帧一步、补偿不含挤压项。
-  const steps = drag29On ? Math.max(1, Math.ceil(dt / (1 / 240))) : 1;
-  for (let i = 0; i < steps; i++)
-    dragSpringStep29(stretch, stretch.tx, stretch.ty,
-                     stretch.active, dt / steps, drag29On, spring41);
-  const tr = drag29On ? dragTransform29(stretch.x, stretch.y)
-                      : dragTransform28(stretch.x, stretch.y);
-  stretchGroup.scale.set(tr.sx, tr.sy, 1);
-  stretchGroup.position.x = tr.px;
-  stretchGroup.position.y = tr.py;
+  // 1 跟手：拖动时指数逼近目标（时间常数约33ms，无弹簧滞后感），
+  // 同时记录速度供松手回弹；3 回弹：非线性弹簧（拉得越长劲越大）
+  // +黏滞阻尼（速度越快刹得越狠），果冻式过冲衰减，硬度/阻尼
+  // 滑杆直接管 k/d，效果可感。子步 1/480 保证极端滑杆组合稳定。
+  const steps = Math.max(1, Math.ceil(dt / (1 / 480)));
+  const h = dt / steps;
+  for (let i = 0; i < steps; i++) {
+    if (stretch.active) {
+      const a = 1 - Math.exp(-30 * h);
+      const px = stretch.x, py = stretch.y;
+      stretch.x += (stretch.tx - stretch.x) * a;
+      stretch.y += (stretch.ty - stretch.y) * a;
+      stretch.vx = stretch.vx * 0.6 + ((stretch.x - px) / h) * 0.4;
+      stretch.vy = stretch.vy * 0.6 + ((stretch.y - py) / h) * 0.4;
+    } else {
+      const mag = Math.min(Math.hypot(stretch.x, stretch.y), 0.55);
+      const k = spring41.k * (1 + 1.8 * mag);
+      const d = spring41.d + 5.0 * Math.hypot(stretch.vx, stretch.vy);
+      stretch.vx += (-k * stretch.x - d * stretch.vx) * h;
+      stretch.vy += (-k * stretch.y - d * stretch.vy) * h;
+      stretch.x += stretch.vx * h;
+      stretch.y += stretch.vy * h;
+    }
+  }
+  if (!stretch.active && Math.abs(stretch.x) < 0.0004
+      && Math.abs(stretch.y) < 0.0004
+      && Math.hypot(stretch.vx, stretch.vy) < 0.004) {
+    stretch.x = 0; stretch.y = 0; stretch.vx = 0; stretch.vy = 0;
+  }
+  DRAG66U.uDragVec.value.set(stretch.x * 1.32, stretch.y * 1.42, 0);
+  stretchGroup.scale.set(1, 1, 1);
+  stretchGroup.position.set(0, 0, 0);
   frog.position.y = poseY;
 }
 stage.addEventListener('wheel', (e) => {
