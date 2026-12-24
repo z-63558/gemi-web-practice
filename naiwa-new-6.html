@@ -57749,6 +57749,10 @@ function frame(now) {
     pose17.target[1] + off44[1], pose17.target[2] + off44[2]);
   renderer.render(scene, camera);
   
+
+requestAnimationFrame(frame);
+}
+
 // ===== 新5版: Blender 建模 GLB 内嵌, 替换程序化模型本体 =====
 // 页面功能/UI/惊喜与 66 版原样; 拖拽弹簧作用在 stretchGroup,
 // 大笑后仰作用在 frog 组, GLB 模型挂在 frog 下全部保留。
@@ -57883,9 +57887,6 @@ function frame(now) {
     if (laughParts.pout) laughParts.pout.visible = mo <= 0.35;
   };
 })();
-
-requestAnimationFrame(frame);
-}
 
 // ===== 新6版性能优化 (形状/颜色/功能不变) =====
 // 真因: ①每次按下 hitBody 对整个 frog 射线检测, 含隐藏的66版旧模型
