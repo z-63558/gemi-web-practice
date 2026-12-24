@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>圣诞小游戏演示·第二批</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:radial-gradient(120% 90% at 50% 0%,#17573a,#0b3524 55%,#06231a);color:#fff8e7;min-height:100vh;overflow-x:hidden}
+.snow{position:fixed;inset:0;pointer-events:none;opacity:.7;background-image:radial-gradient(2px 2px at 20px 30px,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 90px 80px,#fff 50%,transparent 51%),radial-gradient(2.5px 2.5px at 150px 50px,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 60px 140px,#fff 50%,transparent 51%);background-size:200px 200px;animation:fall 9s linear infinite}
+@keyframes fall{to{background-position:0 200px}}
+.wrap{max-width:480px;margin:0 auto;padding:18px 14px 30px;position:relative}
+h1{text-align:center;font-size:24px;margin:8px 0 4px;text-shadow:0 2px 8px #0008}
+.sub{text-align:center;color:#ffe9a8;font-size:13px;margin-bottom:16px}
+.menu{display:grid;gap:12px}
+.gbtn{display:flex;align-items:center;gap:12px;text-align:left;border:2px solid #d4af37;background:linear-gradient(160deg,#14603f,#0b3d28);color:#fff8e7;border-radius:18px;padding:16px;font-size:18px;font-weight:700;box-shadow:0 6px 16px #0007;cursor:pointer}
+.gbtn:active{transform:scale(.98)}
+.gbtn .no{background:#c0392b;color:#fff;border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;flex:none;font-size:16px}
+.gbtn small{display:block;font-weight:400;font-size:12.5px;color:#ffe9a8;margin-top:3px}
+.gbtn .ico{font-size:30px;margin-left:auto}
+footer{margin-top:20px;font-size:11px;color:#cfe8d8;text-align:center;line-height:1.7}
+.screen{display:none}
+.screen.on{display:block}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.exit{border:2px solid #d4af37;background:#7a1f1f;color:#fff;border-radius:999px;padding:8px 16px;font-size:15px;font-weight:700}
+.top h2{margin:0;font-size:20px}
+.score{margin-left:auto;background:#0006;border:1px solid #d4af37;border-radius:999px;padding:6px 14px;font-weight:700;color:#ffe9a8}
+.hint{text-align:center;color:#ffe9a8;font-size:13px;margin:8px 0}
+.bigbtn{display:block;margin:12px auto;border:2px solid #d4af37;background:linear-gradient(160deg,#c0392b,#8e2418);color:#fff;border-radius:999px;padding:11px 28px;font-size:16px;font-weight:700}
+canvas{display:block;margin:0 auto;background:linear-gradient(#0a2e4a,#0b3524);border:2px solid #d4af37;border-radius:14px;touch-action:none;max-width:100%}
+/* 2048 */
+#g2048{position:relative;width:min(92vw,400px);height:min(92vw,400px);margin:0 auto;background:#0a2e1f;border:2px solid #d4af37;border-radius:16px;touch-action:none}
+.tile{position:absolute;width:23%;height:23%;margin:1%;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:30px;background:#14532d;transition:all .12s}
+.tile small{font-size:10px;color:#ffe9a8}
+.tile.l1{background:#1d4e6b}.tile.l2{background:#7a2d5e}.tile.l3{background:#8a6d1f}.tile.l4{background:#7a1f1f}.tile.l5{background:#9c3d12}.tile.l6{background:#14603f}.tile.l7{background:linear-gradient(160deg,#f6d365,#d4af37);box-shadow:0 0 18px #ffd700}
+.empty{position:absolute;width:23%;height:23%;margin:1%;border-radius:12px;background:#ffffff14}
+/* memory */
+#mem{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;max-width:400px;margin:0 auto}
+.card{aspect-ratio:3/4;border-radius:14px;border:2px solid #d4af37;background:linear-gradient(160deg,#7a1f1f,#571414);font-size:38px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .25s}
+.card.open{background:#fff8e7;transform:rotateY(180deg)}
+.card.done{background:linear-gradient(160deg,#f6d365,#d4af37);box-shadow:0 0 14px #ffd700}
+.ctrls{display:flex;justify-content:center;gap:10px;margin-top:12px}
+.ctrls button{width:58px;height:52px;border-radius:14px;border:2px solid #d4af37;background:#14603f;color:#fff;font-size:22px;font-weight:700}
+.msg{text-align:center;font-size:17px;font-weight:700;color:#ffd700;min-height:24px;margin-top:8px}
+</style></head><body>
+<div class="snow"></div><div class="wrap">
+<div id="home">
+<h1>🎄 圣诞小游戏 · 第二批</h1><div class="sub">灵感来自 GitHub 开源小游戏，改成圣诞主题 · 点一个玩玩</div>
+<div class="menu">
+<button class="gbtn" onclick="openGame('s7')"><span class="no">7</span><span>圣诞2048<small>滑动合成：雪花→糖果→铃铛→袜子→礼盒→圣诞树→星星</small></span><span class="ico">⭐</span></button>
+<button class="gbtn" onclick="openGame('s8')"><span class="no">8</span><span>飞翔驯鹿<small>点屏幕扇翅膀，穿过圣诞树间隙</small></span><span class="ico">🦌</span></button>
+<button class="gbtn" onclick="openGame('s9')"><span class="no">9</span><span>贪吃圣诞袜<small>滑动控制吃糖果，越吃越长</small></span><span class="ico">🧦</span></button>
+<button class="gbtn" onclick="openGame('s10')"><span class="no">10</span><span>礼物俄罗斯方块<small>礼盒方块落下，凑满一行消除</small></span><span class="ico">🎁</span></button>
+<button class="gbtn" onclick="openGame('s11')"><span class="no">11</span><span>圣诞翻牌记忆<small>翻牌找 6 对圣诞图标</small></span><span class="ico">🃏</span></button>
+</div>
+<footer>玩法灵感来源（自己重新实现，未抄代码素材）：<br>7 gabrielecirulli/2048 · 8 ellisonleao/clumsy-bird<br>9 经典 Snake · 10 经典 Tetris 玩法 · 11 经典翻牌记忆</footer>
+</div>
+
+<section class="screen" id="s7"><div class="top"><button class="exit" onclick="goHome()">退出 ✕</button><h2>7 圣诞2048</h2><span class="score" id="sc7">0 分</span></div>
+<div class="hint">手指上下左右滑，两个一样的合成升级，合出 ⭐ 星星！</div><div id="g2048"></div><div class="msg" id="msg7"></div><button class="bigbtn" onclick="init2048()">重新开始</button></section>
+
+<section class="screen" id="s8"><div class="top"><button class="exit" onclick="goHome()">退出 ✕</button><h2>8 飞翔驯鹿</h2><span class="score" id="sc8">0 分</span></div>
+<div class="hint">点屏幕驯鹿往上飞，穿过圣诞树之间的空隙</div><canvas id="cv8" width="380" height="520"></canvas><div class="msg" id="msg8">点一下开始</div></section>
+
+<section class="screen" id="s9"><div class="top"><button class="exit" onclick="goHome()">退出 ✕</button><h2>9 贪吃圣诞袜</h2><span class="score" id="sc9">0 分</span></div>
+<div class="hint">滑动改变方向，吃 🍬 糖果变长，别撞墙别咬自己</div><canvas id="cv9" width="360" height="420"></canvas><div class="msg" id="msg9"></div><button class="bigbtn" onclick="initSnake()">重新开始</button></section>
+
+<section class="screen" id="s10"><div class="top"><button class="exit" onclick="goHome()">退出 ✕</button><h2>10 礼物俄罗斯方块</h2><span class="score" id="sc10">0 分</span></div>
+<div class="hint">左右滑移动 · 点一下旋转 · 下滑加速（也可用下面按钮）</div><canvas id="cv10" width="300" height="480"></canvas><div class="msg" id="msg10"></div>
+<div class="ctrls"><button onclick="tetMove(-1)">◀</button><button onclick="tetRotate()">⟳</button><button onclick="tetMove(1)">▶</button><button onclick="tetDrop()">▼</button></div>
+<button class="bigbtn" onclick="initTet()">重新开始</button></section>
+
+<section class="screen" id="s11"><div class="top"><button class="exit" onclick="goHome()">退出 ✕</button><h2>11 圣诞翻牌记忆</h2><span class="score" id="sc11">0 步</span></div>
+<div class="hint">翻开两张，一样就配对成功，6 对全找齐！</div><div id="mem"></div><div class="msg" id="msg11"></div><button class="bigbtn" onclick="initMem()">重新洗牌</button></section>
+</div>
+<script>
+let timers=[];
+function every(ms,fn){let id=setInterval(fn,ms);timers.push(id);return id}
+function stopTimers(){timers.forEach(clearInterval);timers=[];if(rafId)cancelAnimationFrame(rafId);rafId=null}
+function openGame(id){stopTimers();document.getElementById('home').style.display='none';
+document.querySelectorAll('.screen').forEach(s=>s.classList.remove('on'));document.getElementById(id).classList.add('on');
+window.scrollTo(0,0);({s7:init2048,s8:initFlappy,s9:initSnake,s10:initTet,s11:initMem})[id]()}
+function goHome(){stopTimers();document.querySelectorAll('.screen').forEach(s=>s.classList.remove('on'));document.getElementById('home').style.display='block'}
+function swipe(el,cb,tapCb){let x0,y0,t0;el.addEventListener('touchstart',e=>{let t=e.changedTouches[0];x0=t.clientX;y0=t.clientY;t0=Date.now()},{passive:true});
+el.addEventListener('touchend',e=>{let t=e.changedTouches[0],dx=t.clientX-x0,dy=t.clientY-y0;
+if(Math.max(Math.abs(dx),Math.abs(dy))<24){if(tapCb)tapCb();return}
+cb(Math.abs(dx)>Math.abs(dy)?(dx>0?'r':'l'):(dy>0?'d':'u'))},{passive:true})}
+
+/* ===== 7 圣诞2048 ===== */
+const ICONS=['','❄️','🍬','🔔','🧦','🎁','🎄','⭐'],NAMES=['','雪花','糖果','铃铛','袜子','礼盒','圣诞树','星星'];
+let b2048,score7;
+function init2048(){b2048=Array(16).fill(0);score7=0;document.getElementById('msg7').textContent='';addTile();addTile();draw2048()}
+function addTile(){let e=b2048.map((v,i)=>v?null:i).filter(v=>v!==null);if(e.length)b2048[e[Math.floor(Math.random()*e.length)]]=Math.random()<.85?1:2}
+function draw2048(){let g=document.getElementById('g2048');g.innerHTML='';
+for(let i=0;i<16;i++){let d=document.createElement('div');let r=Math.floor(i/4),c=i%4;
+d.style.left=(c*25)+'%';d.style.top=(r*25)+'%';
+if(b2048[i]){d.className='tile l'+b2048[i];d.innerHTML=ICONS[b2048[i]]+'<small>'+NAMES[b2048[i]]+'</small>'}else d.className='empty';
+g.appendChild(d)}
+document.getElementById('sc7').textContent=score7+' 分'}
+function move2048(dir){let lines=[];
+for(let i=0;i<4;i++){let line=[];for(let j=0;j<4;j++){let idx=(dir=='l'||dir=='r')?i*4+j:j*4+i;line.push(idx)}
+if(dir=='r'||dir=='d')line.reverse();lines.push(line)}
+let moved=false;
+lines.forEach(line=>{let vals=line.map(i=>b2048[i]).filter(v=>v),out=[];
+for(let k=0;k<vals.length;k++){if(vals[k]==vals[k+1]&&vals[k]<7){out.push(vals[k]+1);score7+=Math.pow(2,vals[k]+1);
+if(vals[k]+1==7)document.getElementById('msg7').textContent='✨ 合出星星啦，太厉害了！';k++}else out.push(vals[k])}
+while(out.length<4)out.push(0);
+line.forEach((idx,k)=>{if(b2048[idx]!==out[k])moved=true;b2048[idx]=out[k]})});
+if(moved){addTile();draw2048();
+if(!b2048.includes(0)&&![0,1,2,3].some(r=>[0,1,2,3].some(c=>(c<3&&b2048[r*4+c]==b2048[r*4+c+1])||(r<3&&b2048[r*4+c]==b2048[r*4+c+4]))))
+document.getElementById('msg7').textContent='没地方动啦，点重新开始再来一局'}}
+swipe(document.getElementById('g2048'),move2048);
+document.addEventListener('keydown',e=>{let m={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'u',ArrowDown:'d'};if(m[e.key]&&document.getElementById('s7').classList.contains('on'))move2048(m[e.key])});
+
+/* ===== 8 飞翔驯鹿 ===== */
+let rafId=null,F;
+function initFlappy(){let cv=document.getElementById('cv8');F={y:240,v:0,pipes:[],score:0,state:'ready',frame:0};
+document.getElementById('sc8').textContent='0 分';document.getElementById('msg8').textContent='点一下开始';
+cv.onpointerdown=e=>{e.preventDefault();flap()};
+drawFlappy()}
+function flap(){if(!F)return;if(F.state=='over'){initFlappy();F.state='play';F.v=-8.5;return}
+F.state='play';F.v=-8.5;document.getElementById('msg8').textContent='';
+if(!rafId)rafId=requestAnimationFrame(flappyLoop)}
+function flappyLoop(){rafId=null;if(!document.getElementById('s8').classList.contains('on'))return;
+if(F.state=='play'){F.v+=0.45;F.y+=F.v;F.frame++;
+if(F.frame%95==0)F.pipes.push({x:400,gap:110+Math.random()*260,passed:false});
+F.pipes.forEach(p=>p.x-=2.6);F.pipes=F.pipes.filter(p=>p.x>-70);
+for(let p of F.pipes){if(!p.passed&&p.x+58<80){p.passed=true;F.score++;document.getElementById('sc8').textContent=F.score+' 分'}
+if(80+16>p.x&&80-16<p.x+58&&(F.y-16<p.gap||F.y+16>p.gap+150))F.state='over'}
+if(F.y>500||F.y<16)F.state='over';
+if(F.state=='over')document.getElementById('msg8').textContent='撞啦！得了 '+F.score+' 分，点一下重开'}
+drawFlappy();if(F.state=='play')rafId=requestAnimationFrame(flappyLoop)}
+function drawFlappy(){let cv=document.getElementById('cv8'),x=cv.getContext('2d');
+let g=x.createLinearGradient(0,0,0,520);g.addColorStop(0,'#0a2e4a');g.addColorStop(1,'#14603f');x.fillStyle=g;x.fillRect(0,0,380,520);
+x.font='16px serif';for(let i=0;i<40;i++)x.fillText('❄',(i*67+F.frame*0)%380,(i*43+F.frame*1.2)%520);
+F.pipes.forEach(p=>{x.font='52px serif';
+for(let y=p.gap-46;y>-60;y-=46)x.fillText('🎄',p.x,y);
+for(let y=p.gap+150+40;y<560;y+=46)x.fillText('🎄',p.x,y)});
+x.save();x.translate(80,F.y);x.rotate(Math.max(-.4,Math.min(.7,F.v*.05)));
+x.font='40px serif';x.textAlign='center';x.fillText('🦌',0,14);x.restore();
+x.fillStyle='#fff';x.fillRect(0,505,380,15)}
+
+/* ===== 9 贪吃圣诞袜 ===== */
+let S;
+function initSnake(){S={body:[{x:9,y:10},{x:8,y:10},{x:7,y:10}],dir:{x:1,y:0},next:{x:1,y:0},food:null,score:0,over:false};
+placeFood();document.getElementById('sc9').textContent='0 分';document.getElementById('msg9').textContent='';
+drawSnake();every(170,stepSnake)}
+function placeFood(){do{S.food={x:Math.floor(Math.random()*18),y:Math.floor(Math.random()*21)}}
+while(S.body.some(b=>b.x==S.food.x&&b.y==S.food.y))}
+function stepSnake(){if(S.over)return;S.dir=S.next;let h={x:S.body[0].x+S.dir.x,y:S.body[0].y+S.dir.y};
+if(h.x<0||h.y<0||h.x>=18||h.y>=21||S.body.some(b=>b.x==h.x&&b.y==h.y)){S.over=true;
+document.getElementById('msg9').textContent='结束啦！得了 '+S.score+' 分';return}
+S.body.unshift(h);
+if(h.x==S.food.x&&h.y==S.food.y){S.score+=10;document.getElementById('sc9').textContent=S.score+' 分';placeFood()}else S.body.pop();
+drawSnake()}
+function drawSnake(){let x=document.getElementById('cv9').getContext('2d');
+x.fillStyle='#0b3524';x.fillRect(0,0,360,420);x.strokeStyle='#ffffff18';
+for(let i=0;i<=18;i++){x.beginPath();x.moveTo(i*20,0);x.lineTo(i*20,420);x.stroke()}
+for(let i=0;i<=21;i++){x.beginPath();x.moveTo(0,i*20);x.lineTo(360,i*20);x.stroke()}
+x.font='18px serif';x.textAlign='center';x.fillText('🍬',S.food.x*20+10,S.food.y*20+16);
+S.body.forEach((b,i)=>{x.font=(i?16:20)+'px serif';x.fillText(i?'🎄':'🧦',b.x*20+10,b.y*20+16)})}
+swipe(document.getElementById('cv9'),d=>{if(!S)return;let m={l:{x:-1,y:0},r:{x:1,y:0},u:{x:0,y:-1},d:{x:0,y:1}}[d];
+if(m.x!==-S.dir.x||m.y!==-S.dir.y)S.next=m});
+
+/* ===== 10 礼物俄罗斯方块 ===== */
+const SHAPES=[[[1,1,1,1]],[[1,1],[1,1]],[[0,1,0],[1,1,1]],[[0,1,1],[1,1,0]],[[1,1,0],[0,1,1]],[[1,0,0],[1,1,1]],[[0,0,1],[1,1,1]]];
+const COLORS=['#e74c3c','#f1c40f','#9b59b6','#2ecc71','#e67e22','#3498db','#e91e63'];
+let T;
+function newPiece(){let i=Math.floor(Math.random()*7);return{shape:SHAPES[i].map(r=>r.slice()),color:COLORS[i],x:3,y:0}}
+function initTet(){T={grid:Array.from({length:16},()=>Array(10).fill(null)),piece:newPiece(),score:0,over:false};
+document.getElementById('sc10').textContent='0 分';document.getElementById('msg10').textContent='';
+drawTet();every(650,()=>tetStep())}
+function tetCollide(p,dx,dy,shape){shape=shape||p.shape;
+for(let r=0;r<shape.length;r++)for(let c=0;c<shape[r].length;c++)if(shape[r][c]){
+let x=p.x+c+dx,y=p.y+r+dy;if(x<0||x>=10||y>=16)return true;if(y>=0&&T.grid[y][x])return true}return false}
+function tetStep(){if(!T||T.over)return;
+if(!tetCollide(T.piece,0,1))T.piece.y++;
+else{T.piece.shape.forEach((row,r)=>row.forEach((v,c)=>{if(v&&T.piece.y+r>=0)T.grid[T.piece.y+r][T.piece.x+c]=T.piece.color}));
+let lines=0;T.grid=T.grid.filter(row=>{if(row.every(v=>v)){lines++;return false}return true});
+while(T.grid.length<16)T.grid.unshift(Array(10).fill(null));
+if(lines){T.score+=[0,100,300,500,800][lines];document.getElementById('sc10').textContent=T.score+' 分';
+document.getElementById('msg10').textContent='🎉 消了 '+lines+' 行！'}
+T.piece=newPiece();if(tetCollide(T.piece,0,0)){T.over=true;document.getElementById('msg10').textContent='堆满啦！得了 '+T.score+' 分，点重新开始'}}
+drawTet()}
+function tetMove(d){if(T&&!T.over&&!tetCollide(T.piece,d,0)){T.piece.x+=d;drawTet()}}
+function tetRotate(){if(!T||T.over)return;let s=T.piece.shape,rot=s[0].map((_,i)=>s.map(r=>r[i]).reverse());
+if(!tetCollide(T.piece,0,0,rot)){T.piece.shape=rot;drawTet()}}
+function tetDrop(){if(T&&!T.over){tetStep()}}
+function drawTet(){let x=document.getElementById('cv10').getContext('2d'),cs=30;
+x.fillStyle='#0a2e1f';x.fillRect(0,0,300,480);
+function cell(cx,cy,color){x.fillStyle=color;x.fillRect(cx*cs+1,cy*cs+1,cs-2,cs-2);
+x.strokeStyle='#ffd700';x.lineWidth=2;x.beginPath();
+x.moveTo(cx*cs+cs/2,cy*cs+2);x.lineTo(cx*cs+cs/2,cy*cs+cs-2);
+x.moveTo(cx*cs+2,cy*cs+cs/2);x.lineTo(cx*cs+cs-2,cy*cs+cs/2);x.stroke()}
+T.grid.forEach((row,r)=>row.forEach((v,c)=>{if(v)cell(c,r,v)}));
+T.piece.shape.forEach((row,r)=>row.forEach((v,c)=>{if(v&&T.piece.y+r>=0)cell(T.piece.x+c,T.piece.y+r,T.piece.color)}))}
+swipe(document.getElementById('cv10'),d=>{if(d=='l')tetMove(-1);if(d=='r')tetMove(1);if(d=='d'){tetDrop();tetDrop()}},tetRotate);
+
+/* ===== 11 圣诞翻牌记忆 ===== */
+let M;
+function initMem(){let icons=['🎄','🎁','⭐','🔔','🧦','🦌'];let deck=icons.concat(icons).sort(()=>Math.random()-.5);
+M={deck,open:[],done:0,steps:0,lock:false};
+document.getElementById('sc11').textContent='0 步';document.getElementById('msg11').textContent='';
+let g=document.getElementById('mem');g.innerHTML='';
+deck.forEach((ic,i)=>{let d=document.createElement('div');d.className='card';d.textContent='🎅';
+d.onclick=()=>flipCard(i,d);g.appendChild(d)})}
+function flipCard(i,el){if(M.lock||el.classList.contains('open'))return;
+el.classList.add('open');el.textContent=M.deck[i];M.open.push({i,el});
+if(M.open.length==2){M.steps++;document.getElementById('sc11').textContent=M.steps+' 步';M.lock=true;
+let[a,b]=M.open;
+if(M.deck[a.i]==M.deck[b.i]){setTimeout(()=>{a.el.classList.add('done');b.el.classList.add('done');
+M.done++;M.open=[];M.lock=false;
+if(M.done==6)document.getElementById('msg11').textContent='✨ 全部配齐！用了 '+M.steps+' 步，记忆力真好！'},350)}
+else setTimeout(()=>{a.el.classList.remove('open');b.el.classList.remove('open');
+a.el.textContent='🎅';b.el.textContent='🎅';M.open=[];M.lock=false},750)}}
+</script></body></html>
