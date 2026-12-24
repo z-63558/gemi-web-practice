@@ -1467,14 +1467,22 @@ function armMetrics() {
   };
 }
 
-// 大笑关键帧：t 进度 0..1；tilt 后仰弧度、squint 眯眼 0..1、
-// mouth 张嘴 0..1、teeth 露牙 0..1、tongue 舌头 0..1、shake 抱肚抖幅度。
+// 大笑关键帧（2026-12-24 真实化）：先微微前倾下沉蓄力，
+// 再猛地仰头过冲，笑的过程中仰角一波波起伏（不是匀速保持），
+// 回落带一点前倾反弹后弹性衰减归位。
+// tilt 后仰弧度（负=前倾）、crouch 下沉蓄力 1 / 伸展 -0.4、
+// squint 眯眼、mouth 张嘴、teeth 露牙、tongue 舌头、shake 抖幅度。
 const LAUGH_KEYS = [
-  { t: 0.00, tilt: 0.00, squint: 0.0, mouth: 0.0, teeth: 0.0, tongue: 0.0, shake: 0.00 },
-  { t: 0.16, tilt: 0.42, squint: 0.9, mouth: 1.0, teeth: 1.0, tongue: 0.7, shake: 0.05 },
-  { t: 0.70, tilt: 0.36, squint: 1.0, mouth: 0.92, teeth: 1.0, tongue: 1.0, shake: 0.06 },
-  { t: 0.88, tilt: 0.10, squint: 0.3, mouth: 0.25, teeth: 0.3, tongue: 0.1, shake: 0.01 },
-  { t: 1.00, tilt: 0.00, squint: 0.0, mouth: 0.0, teeth: 0.0, tongue: 0.0, shake: 0.00 },
+  { t: 0.00, tilt: 0.00, crouch: 0.00, squint: 0.0, mouth: 0.0, teeth: 0.0, tongue: 0.0, shake: 0.000 },
+  { t: 0.07, tilt: -0.07, crouch: 1.00, squint: 0.35, mouth: 0.18, teeth: 0.1, tongue: 0.0, shake: 0.004 },
+  { t: 0.18, tilt: 0.50, crouch: -0.42, squint: 0.95, mouth: 1.0, teeth: 1.0, tongue: 0.75, shake: 0.058 },
+  { t: 0.30, tilt: 0.38, crouch: -0.10, squint: 1.0, mouth: 0.94, teeth: 1.0, tongue: 1.0, shake: 0.062 },
+  { t: 0.45, tilt: 0.45, crouch: -0.22, squint: 1.0, mouth: 1.0, teeth: 1.0, tongue: 1.0, shake: 0.058 },
+  { t: 0.60, tilt: 0.36, crouch: -0.04, squint: 0.95, mouth: 0.90, teeth: 1.0, tongue: 0.9, shake: 0.050 },
+  { t: 0.72, tilt: 0.40, crouch: -0.12, squint: 0.9, mouth: 0.94, teeth: 0.95, tongue: 0.85, shake: 0.038 },
+  { t: 0.84, tilt: 0.15, crouch: 0.28, squint: 0.45, mouth: 0.42, teeth: 0.45, tongue: 0.3, shake: 0.016 },
+  { t: 0.92, tilt: -0.035, crouch: 0.42, squint: 0.15, mouth: 0.12, teeth: 0.12, tongue: 0.05, shake: 0.006 },
+  { t: 1.00, tilt: 0.00, crouch: 0.00, squint: 0.0, mouth: 0.0, teeth: 0.0, tongue: 0.0, shake: 0.000 },
 ];
 function easeInOut(u) { return u * u * (3 - 2 * u); }
 function laughPose(t) {
@@ -1485,14 +1493,43 @@ function laughPose(t) {
       a = LAUGH_KEYS[i]; b = LAUGH_KEYS[i + 1]; break;
     }
   }
-  const u = easeInOut((tc - a.t) / (b.t - a.t));
+  const rawU = (tc - a.t) / (b.t - a.t);
+  // 蓄力段慢进、爆发段快出（猛仰头）、其余平滑，避免机械匀速
+  let u;
+  if (b.t <= 0.07) u = rawU * rawU;
+  else if (a.t >= 0.07 && b.t <= 0.18) u = 1 - Math.pow(1 - rawU, 3);
+  else u = easeInOut(rawU);
   const mix = (k) => a[k] + (b[k] - a[k]) * u;
-  // 抖动是高频正弦，幅度由关键帧的 shake 控制，两头自然渐入渐出
-  const jitter = Math.sin(tc * Math.PI * 26) * mix('shake');
+  const shakeAmp = mix('shake');
+  const shakeEnv = Math.min(1, shakeAmp / 0.055);
+  // 真笑抖动：一声声爆发包络调制高频抖，不是等幅正弦；
+  // 肩膀抖与肚子颤错开相位，肚子慢半拍
+  const burst = 0.55 + 0.45 * Math.max(0, Math.sin(tc * Math.PI * 7.4 - 0.8));
+  const phase = tc * Math.PI * 25;
+  const jitter = Math.sin(phase) * shakeAmp * burst;
+  const shoulder = Math.sin(phase - 0.55) * shakeAmp * 1.15 * burst;
+  const bellyWave = Math.max(0, Math.sin(phase - 1.15)) * shakeAmp * burst;
+  // 回落弹性衰减：0.72 后叠加衰减振荡，越晃越小归位
+  let elastic = 0;
+  if (tc > 0.72) {
+    const decay = Math.exp(-(tc - 0.72) * 9);
+    elastic = Math.sin((tc - 0.72) * Math.PI * 11) * 0.028 * decay *
+      Math.min(1, (1 - tc) / 0.03);
+  }
+  const crouch = mix('crouch');
   return {
-    tilt: mix('tilt'), squint: mix('squint'), mouth: mix('mouth'),
-    teeth: mix('teeth'), tongue: mix('tongue'),
-    jitter: jitter, bellyPulse: 1 + Math.abs(jitter) * 1.6,
+    tilt: mix('tilt') + elastic, squint: mix('squint'),
+    mouth: mix('mouth'), teeth: mix('teeth'), tongue: mix('tongue'),
+    jitter: jitter, shoulder: shoulder,
+    bellyPulse: 1 + bellyWave * 1.55,
+    mouthPulse: 1 - shakeEnv * 0.10 +
+      shakeEnv * 0.10 * Math.max(0, Math.sin(phase - 0.4)),
+    // 下沉蓄力时身体压低、爆发伸展时蹦起，抖动时小幅起伏
+    bob: -crouch * 0.052 + Math.abs(jitter) * 0.42,
+    squashY: 1 - crouch * 0.038 + bellyWave * 0.35,
+    squashX: 1 + crouch * 0.027 - bellyWave * 0.22,
+    // 左右微微摇晃，像笑得东倒西歪（幅度小，不晕）
+    roll: Math.sin(tc * Math.PI * 5.2 - 0.6) * 0.034 * shakeEnv,
   };
 }
 // 每只脚三趾的横向偏移（旧版对比用：三颗独立椭球趾）
@@ -57666,10 +57703,12 @@ function applyPose(now) {
     else pose = laughPose(t);
   }
   frog.rotation.x = -pose.tilt;                 // 仰头（往后仰）
-  poseY = Math.abs(pose.jitter) * 0.7; // 抱肚抖时微微蹦（和拉伸位移叠加，不互相覆盖）
+  frog.rotation.z = pose.roll;                  // 笑得左右微微摇
+  frog.scale.set(pose.squashX, pose.squashY, 1); // 蓄力压扁/爆发伸展
+  poseY = pose.bob; // 下沉蓄力+蹦起（和拉伸位移叠加，不互相覆盖）
   for (const eye of [...eyes, ...eyes35, ...eyes36, ...eyes37, ...eyes38, ...eyes39, ...eyes40, ...oldEyes, ...eyes23]) eye.scale.y = 1 - 0.78 * pose.squint; // 眯眼
   mouth.visible = pose.mouth > 0.02;
-  mouth.scale.y = Math.max(0.001, pose.mouth);
+  mouth.scale.y = Math.max(0.001, pose.mouth * pose.mouthPulse);
   teeth.scale.y = 0.055 * Math.max(0.001, pose.teeth);
   tongue.position.y = -0.075 - 0.03 * pose.tongue;
   tongue.scale.y = 0.06 * (0.4 + 0.6 * pose.tongue);
@@ -57679,8 +57718,8 @@ function applyPose(now) {
   beak23.scale.y = Math.max(0.02, 1 - pose.mouth);
   beakOld.scale.y = 0.028 * (1 - pose.mouth);
   belly.scale.set(pose.bellyPulse, pose.bellyPulse, 1); // 贴面片绕中心轻脉动
-  [...arms, ...arms21, ...arms24].forEach((arm, i) => {    // 双手抱肚跟着抖
-    arm.position.y = pose.jitter * (i % 2 === 0 ? 1 : 0.85);
+  [...arms, ...arms21, ...arms24].forEach((arm, i) => {    // 肩膀抖（与肚子错相位）
+    arm.position.y = pose.shoulder * (i % 2 === 0 ? 1 : 0.85);
   });
 }
 
@@ -59059,5 +59098,100 @@ stage.addEventListener('keydown', (e) => {
   });
 })();
 </script>
+<style>
+  /* 2026-12-24 积雪两侧弧形垂挂：雪檐顺着胶囊圆角弧度，
+     从顶边沿两侧一节节垂下来包住边角，像真积雪挂在牌子边上；
+     顶部雪层保持薄，不挡文字。标题/计数/进度条三层一致。 */
+  #topTitle46::before,#clickCount46::before{
+    left:-4px;right:-4px;top:-6px;height:40px;border-radius:99px;z-index:2;
+    pointer-events:none;
+    background:
+      /* 雪面闪光颗粒 */
+      radial-gradient(circle at 14% 9%,#fff 0 1.1px,transparent 1.7px),
+      radial-gradient(circle at 38% 6%,rgba(255,255,255,.95) 0 .9px,transparent 1.5px),
+      radial-gradient(circle at 61% 9%,#fff 0 1.1px,transparent 1.7px),
+      radial-gradient(circle at 85% 6%,rgba(255,255,255,.95) 0 .9px,transparent 1.5px),
+      /* 左侧弧形垂挂：一串雪团顺圆角往下、往里收，末端雪舌变细 */
+      radial-gradient(ellipse 17px 13px at 7px 7px,#ffffff 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 15px 15px at 4px 16px,#f7fcff 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 12px 16px at 3px 26px,#eef7ff 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 9px 13px at 5px 35px,#e6f3fd 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 6px 9px at 8px 41px,#dcefff 56%,rgba(255,255,255,0) 78%),
+      /* 右侧弧形垂挂（镜像） */
+      radial-gradient(ellipse 17px 13px at calc(100% - 7px) 7px,#ffffff 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 15px 15px at calc(100% - 4px) 16px,#f7fcff 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 12px 16px at calc(100% - 3px) 26px,#eef7ff 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 9px 13px at calc(100% - 5px) 35px,#e6f3fd 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 6px 9px at calc(100% - 8px) 41px,#dcefff 56%,rgba(255,255,255,0) 78%),
+      /* 顶部薄雪面起伏 */
+      radial-gradient(ellipse 15% 60% at 10% 16%,#ffffff 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 19% 70% at 29% 13%,#ffffff 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 16% 56% at 48% 16%,#fdfefe 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 20% 72% at 67% 12%,#ffffff 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 15% 58% at 85% 15%,#fdfefe 56%,rgba(255,255,255,0) 76%),
+      linear-gradient(180deg,#ffffff 0%,#f4fbff 52%,#dcefff 84%,#c9e4f7 100%);
+    background-size:auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,100% 7px;
+    background-repeat:no-repeat;
+    box-shadow:inset 0 1px 1px rgba(255,255,255,.95);
+    filter:drop-shadow(0 2px 2px rgba(80,130,175,.34))}
+  /* 内层雪舌：贴着外层弧线内侧再垂一层，弧度更顺、更有厚度 */
+  #topTitle46::after,#clickCount46::after{
+    left:0;right:0;top:0;height:44px;z-index:2;pointer-events:none;
+    background:
+      radial-gradient(ellipse 10px 12px at 13px 4px,#ffffff 54%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 8px 13px at 9px 14px,#f4faff 54%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 6px 11px at 8px 25px,#eaf5fe 54%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 5px 8px at 10px 34px,#e2f0fc 54%,rgba(255,255,255,0) 78%),
+      radial-gradient(ellipse 10px 12px at calc(100% - 13px) 4px,#ffffff 54%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 8px 13px at calc(100% - 9px) 14px,#f4faff 54%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 6px 11px at calc(100% - 8px) 25px,#eaf5fe 54%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 5px 8px at calc(100% - 10px) 34px,#e2f0fc 54%,rgba(255,255,255,0) 78%),
+      /* 中间零星小雪舌 */
+      radial-gradient(ellipse 7px 5px at 26% 0%,#ffffff 54%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 8px 5px at 53% 0%,#f7fcff 54%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 7px 5px at 77% 0%,#ffffff 54%,rgba(255,255,255,0) 76%);
+    filter:drop-shadow(0 2px 2px rgba(90,140,180,.38))}
+  /* 计数胶囊圆角小一点，垂挂稍短、贴边更紧 */
+  #clickCount46::before{height:36px}
+  #clickCount46::after{height:38px}
+  /* 进度条积雪：两侧顺着条的圆角弧形垂下包住两端 */
+  #countBar47::before{
+    left:-6px;right:-6px;top:-6px;height:27px;z-index:3;pointer-events:none;
+    background:
+      radial-gradient(circle at 16% 16%,#fff 0 1px,transparent 1.6px),
+      radial-gradient(circle at 47% 11%,rgba(255,255,255,.95) 0 .9px,transparent 1.5px),
+      radial-gradient(circle at 79% 16%,#fff 0 1px,transparent 1.6px),
+      radial-gradient(ellipse 14px 11px at 6px 6px,#ffffff 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 11px 13px at 3px 14px,#f2f9ff 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 8px 11px at 4px 22px,#e6f3fd 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 5px 8px at 7px 28px,#dcefff 56%,rgba(255,255,255,0) 78%),
+      radial-gradient(ellipse 14px 11px at calc(100% - 6px) 6px,#ffffff 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 11px 13px at calc(100% - 3px) 14px,#f2f9ff 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 8px 11px at calc(100% - 4px) 22px,#e6f3fd 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 5px 8px at calc(100% - 7px) 28px,#dcefff 56%,rgba(255,255,255,0) 78%),
+      radial-gradient(ellipse 15% 58% at 12% 22%,#ffffff 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 19% 68% at 33% 18%,#ffffff 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 16% 54% at 54% 22%,#fdfefe 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 19% 66% at 74% 17%,#ffffff 56%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 14% 56% at 90% 21%,#fdfefe 56%,rgba(255,255,255,0) 76%),
+      linear-gradient(180deg,#ffffff 0%,#f4fbff 52%,#dcefff 84%,#c9e4f7 100%);
+    background-size:auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,100% 6px;
+    background-repeat:no-repeat;
+    box-shadow:inset 0 1px 1px rgba(255,255,255,.95);
+    filter:drop-shadow(0 2px 2px rgba(80,130,175,.34))}
+  #countBar47::after{
+    left:0;right:0;top:1px;height:26px;z-index:3;pointer-events:none;
+    background:
+      radial-gradient(ellipse 8px 10px at 11px 3px,#ffffff 54%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 6px 10px at 8px 12px,#f4faff 54%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 4px 7px at 9px 20px,#e2f0fc 54%,rgba(255,255,255,0) 78%),
+      radial-gradient(ellipse 8px 10px at calc(100% - 11px) 3px,#ffffff 54%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 6px 10px at calc(100% - 8px) 12px,#f4faff 54%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 4px 7px at calc(100% - 9px) 20px,#e2f0fc 54%,rgba(255,255,255,0) 78%),
+      radial-gradient(ellipse 7px 5px at 28% 0%,#ffffff 54%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 8px 5px at 56% 0%,#f7fcff 54%,rgba(255,255,255,0) 76%),
+      radial-gradient(ellipse 7px 5px at 80% 0%,#ffffff 54%,rgba(255,255,255,0) 76%);
+    filter:drop-shadow(0 2px 2px rgba(90,140,180,.38))}
+</style>
 </body>
 </html>
