@@ -58931,5 +58931,89 @@ stage.addEventListener('keydown', (e) => {
 })();
 </script>
 <div style="position:fixed;left:3px;bottom:2px;font-size:5px;line-height:1;color:rgba(255,255,255,0.35);z-index:4;pointer-events:none;user-select:none;">我喜欢你</div>
+<style>
+  /* 2026-12-24 惊喜页雪地画：内嵌原站 ooak-records.com */
+  #snowFieldBtn66{position:fixed;z-index:6;display:none;left:calc(env(safe-area-inset-left,0px) + 10px);
+    top:calc(47dvh + 74px);flex-direction:column;align-items:center;gap:1px;width:46px;padding:8px 0 7px;
+    border:1.5px solid rgba(240,199,94,.85);border-radius:999px;cursor:pointer;
+    background:linear-gradient(180deg,rgba(28,64,110,.88),rgba(10,32,62,.92));color:#fff8e6;
+    font:700 11px/1.15 "PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:.04em;
+    box-shadow:0 5px 15px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.25),0 0 13px rgba(140,220,255,.35);
+    -webkit-tap-highlight-color:transparent}
+  #snowFieldBtn66 .hill66{font-size:19px;line-height:1}
+  body.surprise52 #snowFieldBtn66{display:flex}
+  body.snowField66 #snowFieldBtn66,body.snowField66 #snowDrawBtn66,body.snowField66 #musicBox51{display:none!important}
+  #snowField66{position:fixed;inset:0;z-index:9;display:none;background:#0b1e3a;
+    -webkit-tap-highlight-color:transparent}
+  body.snowField66 #snowField66{display:block}
+  #snowFieldFrame66{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#fff}
+  #snowFieldBar66{position:absolute;left:0;right:0;top:0;z-index:2;display:flex;align-items:center;
+    justify-content:space-between;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 10px;
+    background:linear-gradient(180deg,rgba(5,18,38,.82),rgba(5,18,38,0));pointer-events:none}
+  #snowFieldCredit66{color:#eaf4ff;font:700 12px/1.3 "PingFang SC","Microsoft YaHei",sans-serif;
+    text-shadow:0 1px 6px rgba(0,0,0,.8);letter-spacing:.03em}
+  #snowFieldExit66{pointer-events:auto;min-width:78px;height:42px;padding:0 16px;border-radius:999px;cursor:pointer;
+    border:1.5px solid rgba(240,199,94,.9);color:#fff8e6;
+    background:linear-gradient(180deg,rgba(150,24,36,.94),rgba(105,12,24,.96));
+    font:800 15px/1 "PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:.08em;
+    box-shadow:0 5px 16px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.35);
+    -webkit-tap-highlight-color:transparent}
+  #snowFieldFallback66{position:absolute;inset:0;z-index:1;display:none;flex-direction:column;
+    align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;
+    background:radial-gradient(circle at 50% 40%,#1c3f6e,#0b1e3a 78%);color:#f4fbff;
+    font:700 16px/1.6 "PingFang SC","Microsoft YaHei",sans-serif}
+  #snowField66.failed66 #snowFieldFallback66{display:flex}
+  #snowFieldOpen66{display:inline-block;padding:13px 26px;border-radius:999px;text-decoration:none;
+    border:1.5px solid rgba(240,199,94,.9);color:#fff8e6;
+    background:linear-gradient(180deg,rgba(16,70,44,.95),rgba(7,38,24,.97));
+    font:800 16px/1 "PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:.06em;
+    box-shadow:0 6px 18px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.3)}
+</style>
+<button id="snowFieldBtn66" type="button" aria-label="进入雪地画"><span class="hill66">🏔️</span><span>雪地画</span></button>
+<div id="snowField66" aria-label="雪地画">
+  <iframe id="snowFieldFrame66" title="Snowfield by ooak records" loading="lazy"
+    allow="fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  <div id="snowFieldFallback66">
+    <div>雪地画在这里打不开<br>点下面去原站玩</div>
+    <a id="snowFieldOpen66" href="https://ooak-records.com/" target="_blank" rel="noopener">打开雪地画</a>
+    <div style="font-size:12px;opacity:.75">Snowfield by ooak records</div>
+  </div>
+  <div id="snowFieldBar66">
+    <div id="snowFieldCredit66">Snowfield by ooak records</div>
+    <button id="snowFieldExit66" type="button">退出 ✕</button>
+  </div>
+</div>
+<script>
+(function(){
+  var btn=document.getElementById('snowFieldBtn66'),
+      layer=document.getElementById('snowField66'),
+      frame=document.getElementById('snowFieldFrame66'),
+      exitBtn=document.getElementById('snowFieldExit66');
+  var SRC='https://ooak-records.com/',loaded=false,timer=0;
+  frame.addEventListener('load',function(){
+    /* 跨域无法读内容；load 触发且地址已设置视为嵌入成功，取消兜底计时 */
+    if(frame.getAttribute('src')){loaded=true;clearTimeout(timer);layer.classList.remove('failed66')}
+  });
+  function enter(e){
+    e.stopPropagation();
+    document.body.classList.add('snowField66');
+    if(!frame.getAttribute('src')){
+      loaded=false;layer.classList.remove('failed66');
+      frame.setAttribute('src',SRC);
+      /* 12秒没 load 成功就亮外链兜底（原站本身加载慢时退出重进仍可继续等） */
+      clearTimeout(timer);
+      timer=setTimeout(function(){if(!loaded)layer.classList.add('failed66')},12000);
+    }
+  }
+  function exit(e){
+    e.stopPropagation();
+    document.body.classList.remove('snowField66');
+  }
+  btn.addEventListener('pointerdown',function(e){e.stopPropagation()});
+  btn.addEventListener('click',enter);
+  exitBtn.addEventListener('pointerdown',function(e){e.stopPropagation()});
+  exitBtn.addEventListener('click',exit);
+})();
+</script>
 </body>
 </html>
