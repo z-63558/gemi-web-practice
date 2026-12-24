@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>雪地画</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;overscroll-behavior:none;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#16283f}
+  #scene{position:fixed;inset:0;touch-action:none}
+  /* 天空与远景 */
+  #sky{position:absolute;inset:0;background:linear-gradient(180deg,#0d1b30 0%,#1a3350 22%,#33506e 34%,#7d9bb8 42%,#cfe0ef 46%,#eef4fb 50%)}
+  #moon{position:absolute;top:5%;right:12%;width:52px;height:52px;border-radius:50%;
+    background:radial-gradient(circle at 38% 35%,#fffdf2,#f3ead0 60%,#e2d5ae);
+    box-shadow:0 0 34px 10px rgba(255,246,210,.45),0 0 90px 34px rgba(255,246,210,.16)}
+  .star{position:absolute;border-radius:50%;background:#fff;opacity:.85;animation:tw 2.6s ease-in-out infinite}
+  @keyframes tw{0%,100%{opacity:.25}50%{opacity:.95}}
+  #trees{position:absolute;left:0;right:0;top:24%;height:24%;pointer-events:none}
+  /* 雪地 */
+  #ground{position:absolute;left:-6%;right:-6%;top:40%;bottom:-4%;
+    background:
+      radial-gradient(120% 60% at 50% 0%,rgba(255,255,255,.95),rgba(255,255,255,0) 55%),
+      linear-gradient(180deg,#f4f8fd 0%,#e8f0fa 34%,#d9e7f6 72%,#c9dcf1 100%);
+    border-radius:50% 50% 0 0/13% 13% 0 0;
+    box-shadow:inset 0 18px 26px rgba(255,255,255,.9),inset 0 -30px 60px rgba(140,175,220,.35)}
+  #ground::after{content:"";position:absolute;inset:0;border-radius:inherit;opacity:.55;
+    background-image:
+      radial-gradient(1.6px 1.6px at 12% 30%,#fff 60%,transparent 61%),
+      radial-gradient(1.3px 1.3px at 34% 62%,#fff 60%,transparent 61%),
+      radial-gradient(1.8px 1.8px at 58% 22%,#fff 60%,transparent 61%),
+      radial-gradient(1.2px 1.2px at 76% 48%,#fff 60%,transparent 61%),
+      radial-gradient(1.5px 1.5px at 88% 74%,#fff 60%,transparent 61%),
+      radial-gradient(1.2px 1.2px at 22% 84%,#fff 60%,transparent 61%),
+      radial-gradient(1.4px 1.4px at 66% 88%,#fff 60%,transparent 61%),
+      radial-gradient(1.1px 1.1px at 45% 42%,#fff 60%,transparent 61%)}
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  #draw{z-index:3}
+  #fx{z-index:6;pointer-events:none}
+  #hint{position:absolute;z-index:4;left:0;right:0;top:47%;text-align:center;color:#7d9bbd;
+    font-size:15px;letter-spacing:.35em;text-indent:.35em;pointer-events:none;transition:opacity .6s;
+    text-shadow:0 1px 0 rgba(255,255,255,.9)}
+  /* 工具栏 */
+  #bar{position:absolute;z-index:8;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));
+    display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;
+    padding:8px;border-radius:18px;background:rgba(255,255,255,.72);backdrop-filter:blur(10px);
+    box-shadow:0 8px 26px rgba(50,85,130,.28),inset 0 1px 0 #fff;transition:opacity .4s,transform .4s}
+  .btn{border:1.5px solid #c3d5ea;background:linear-gradient(180deg,#fff,#eaf2fb);color:#33506e;
+    border-radius:12px;padding:7px 10px;font-size:13px;line-height:1;cursor:pointer;user-select:none;
+    box-shadow:0 2px 6px rgba(90,130,180,.18)}
+  .btn:active{transform:scale(.94)}
+  .btn.on{background:linear-gradient(180deg,#ffe9a8,#ffd968);border-color:#e3b93e;color:#6b4e00;
+    box-shadow:0 2px 10px rgba(230,180,60,.45)}
+  .dot{display:inline-block;border-radius:50%;background:#7d9bbd;vertical-align:middle}
+  #doneBtn{background:linear-gradient(180deg,#ff8f8f,#e84a4a);border-color:#c93333;color:#fff;font-weight:700}
+  .sep{width:1px;height:22px;background:#c3d5ea}
+  /* 完成定格 */
+  #caption{position:absolute;z-index:7;left:0;right:0;top:9%;text-align:center;pointer-events:none;
+    opacity:0;transform:translateY(8px);transition:opacity 1s,transform 1s}
+  #caption.show{opacity:1;transform:none}
+  #caption .big{color:#fff;font-size:21px;font-weight:600;letter-spacing:.14em;text-indent:.14em;
+    text-shadow:0 2px 14px rgba(20,45,80,.65)}
+  #caption .small{margin-top:6px;color:#ffe9a8;font-size:13px;letter-spacing:.3em;text-indent:.3em;
+    text-shadow:0 1px 8px rgba(20,45,80,.7)}
+  #backBtn{position:absolute;z-index:9;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));
+    display:none;border:1.5px solid rgba(255,255,255,.7);background:rgba(30,55,90,.55);color:#fff;
+    border-radius:999px;padding:9px 16px;font-size:14px;backdrop-filter:blur(6px);cursor:pointer}
+  body.finished #bar{opacity:0;transform:translateY(16px);pointer-events:none}
+  body.finished #backBtn{display:block}
+  body.finished #hint{opacity:0}
+</style>
+</head>
+<body>
+<div id="scene">
+  <div id="sky"></div>
+  <div id="moon"></div>
+  <svg id="trees" viewBox="0 0 400 110" preserveAspectRatio="none" aria-hidden="true">
+    <g fill="#1d3a33">
+      <path d="M18 110 L34 52 L26 52 L40 18 L54 52 L46 52 L62 110 Z"/>
+      <path d="M66 110 L78 66 L72 66 L84 38 L96 66 L90 66 L102 110 Z" opacity=".85"/>
+      <path d="M318 110 L334 48 L326 48 L342 12 L358 48 L350 48 L366 110 Z"/>
+      <path d="M368 110 L379 70 L374 70 L385 44 L396 70 L391 70 L400 110 Z" opacity=".85"/>
+      <path d="M118 110 L127 78 L122 78 L131 56 L140 78 L135 78 L144 110 Z" opacity=".55"/>
+      <path d="M262 110 L271 78 L266 78 L275 56 L284 78 L279 78 L288 110 Z" opacity=".55"/>
+    </g>
+    <g fill="#eaf3fc" opacity=".9">
+      <ellipse cx="40" cy="26" rx="9" ry="3.4"/><ellipse cx="342" cy="20" rx="10" ry="3.6"/>
+      <ellipse cx="84" cy="45" rx="7" ry="2.8"/><ellipse cx="385" cy="51" rx="6" ry="2.4"/>
+    </g>
+    <g>
+      <circle cx="34" cy="66" r="2.4" fill="#ff6b6b"/><circle cx="47" cy="80" r="2.4" fill="#ffd93d"/>
+      <circle cx="38" cy="94" r="2.4" fill="#6bcbff"/><circle cx="336" cy="62" r="2.4" fill="#ffd93d"/>
+      <circle cx="350" cy="78" r="2.4" fill="#ff6b6b"/><circle cx="342" cy="94" r="2.4" fill="#95e06c"/>
+    </g>
+  </svg>
+  <div id="ground"></div>
+  <canvas id="draw"></canvas>
+  <div id="hint">在 雪 地 上 画 画 吧</div>
+  <div id="caption">
+    <div class="big">你和雪有个共同点</div>
+    <div class="small">都 是 世 界 的 馈 赠</div>
+  </div>
+  <canvas id="fx"></canvas>
+  <div id="bar">
+    <button class="btn tool on" data-tool="brush">✏️ 画笔</button>
+    <button class="btn size" data-size="7"><span class="dot" style="width:6px;height:6px"></span></button>
+    <button class="btn size on" data-size="14"><span class="dot" style="width:11px;height:11px"></span></button>
+    <button class="btn size" data-size="24"><span class="dot" style="width:17px;height:17px"></span></button>
+    <div class="sep"></div>
+    <button class="btn tool" data-tool="foot">👣 脚印</button>
+    <button class="btn tool" data-tool="snowman">⛄ 雪人</button>
+    <button class="btn tool" data-tool="heart">💗 心形</button>
+    <button class="btn tool" data-tool="star">⭐ 星星</button>
+    <div class="sep"></div>
+    <button class="btn tool" data-tool="smooth">🧹 抚平</button>
+    <button class="btn" id="clearBtn">❄️ 重铺雪</button>
+    <button class="btn" id="doneBtn">✨ 完成</button>
+  </div>
+  <button id="backBtn">继续画</button>
+</div>
+<script>
+(function(){
+  "use strict";
+  var scene=document.getElementById('scene');
+  var cv=document.getElementById('draw'), ctx=cv.getContext('2d');
+  var fx=document.getElementById('fx'), fctx=fx.getContext('2d');
+  var hint=document.getElementById('hint'), caption=document.getElementById('caption');
+  var W=0,H=0,DPR=1, tool='brush', brushSize=14, drawing=false, last=null, footSide=1, footDist=0, drawn=false;
+
+  // 天空小星星
+  var sky=document.getElementById('sky');
+  for(var i=0;i<46;i++){
+    var s=document.createElement('div'); s.className='star';
+    var sz=(Math.random()*2+1).toFixed(1);
+    s.style.width=sz+'px'; s.style.height=sz+'px';
+    s.style.left=(Math.random()*100)+'%'; s.style.top=(Math.random()*30)+'%';
+    s.style.animationDelay=(Math.random()*2.6)+'s';
+    sky.appendChild(s);
+  }
+
+  function resize(){
+    var old=null;
+    if(W&&H){ old=document.createElement('canvas'); old.width=cv.width; old.height=cv.height;
+      old.getContext('2d').drawImage(cv,0,0); }
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    W=window.innerWidth; H=window.innerHeight;
+    [cv,fx].forEach(function(c){ c.width=W*DPR; c.height=H*DPR; });
+    ctx.setTransform(DPR,0,0,DPR,0,0); fctx.setTransform(DPR,0,0,DPR,0,0);
+    if(old) ctx.drawImage(old,0,0,old.width,old.height,0,0,W,H);
+  }
+  window.addEventListener('resize',resize); resize();
+
+  function groundTop(x){ // 雪丘弧线：中间高、两边低
+    var t=(x/W-0.5)*2; return H*0.40 + t*t*H*0.045;
+  }
+  function onSnow(p){ return p.y>groundTop(p.x)+4; }
+  function pos(e){ var r=cv.getBoundingClientRect();
+    return {x:e.clientX-r.left, y:e.clientY-r.top}; }
+
+  function grooveStroke(a,b,w){
+    ctx.lineCap='round'; ctx.lineJoin='round';
+    // 凹痕下缘受光的雪棱（亮边在下方）
+    ctx.strokeStyle='rgba(255,255,255,0.95)'; ctx.lineWidth=w;
+    ctx.beginPath(); ctx.moveTo(a.x,a.y+w*0.34); ctx.lineTo(b.x,b.y+w*0.34); ctx.stroke();
+    // 凹陷主体：蓝灰阴影，越往下越深
+    var g=ctx.createLinearGradient(0,b.y-w/2,0,b.y+w/2);
+    g.addColorStop(0,'rgba(148,178,214,0.55)');
+    g.addColorStop(0.55,'rgba(112,148,196,0.78)');
+    g.addColorStop(1,'rgba(88,126,176,0.88)');
+    ctx.strokeStyle=g; ctx.lineWidth=w;
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+    // 凹痕最深处细线
+    ctx.strokeStyle='rgba(70,108,160,0.5)'; ctx.lineWidth=Math.max(1.5,w*0.34);
+    ctx.beginPath(); ctx.moveTo(a.x,a.y+w*0.1); ctx.lineTo(b.x,b.y+w*0.1); ctx.stroke();
+    // 边缘堆起的雪粒
+    if(Math.random()<0.75){
+      ctx.fillStyle='rgba(255,255,255,0.95)';
+      for(var i=0;i<3;i++){
+        var side=Math.random()<0.5?-1:1, off=w*(0.55+Math.random()*0.35);
+        var px=b.x+(Math.random()-0.5)*w, py=b.y+side*off*0.6;
+        ctx.beginPath(); ctx.arc(px,py,Math.random()*1.8+0.8,0,7); ctx.fill();
+      }
+    }
+  }
+  function smoothStroke(a,b,w){
+    ctx.save(); ctx.globalCompositeOperation='destination-out';
+    ctx.lineCap='round'; ctx.lineJoin='round';
+    ctx.strokeStyle='rgba(0,0,0,0.55)'; ctx.lineWidth=w*2.6;
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+    ctx.strokeStyle='rgba(0,0,0,0.85)'; ctx.lineWidth=w*1.5;
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+    ctx.restore();
+  }
+  function stampGroove(drawFn){
+    ctx.save();
+    ctx.translate(0,3); ctx.fillStyle='rgba(255,255,255,0.9)'; drawFn(); ctx.fill(); ctx.restore();
+    ctx.save();
+    ctx.fillStyle='rgba(105,145,195,0.72)'; drawFn(); ctx.fill();
+    ctx.strokeStyle='rgba(70,108,160,0.55)'; ctx.lineWidth=2; drawFn(); ctx.stroke();
+    ctx.restore();
+    sprinkle();
+  }
+  var stampCenter=null;
+  function sprinkle(){
+    if(!stampCenter) return;
+    ctx.fillStyle='rgba(255,255,255,0.95)';
+    for(var i=0;i<16;i++){
+      var ang=Math.random()*Math.PI*2, r=34+Math.random()*22;
+      ctx.beginPath();
+      ctx.arc(stampCenter.x+Math.cos(ang)*r, stampCenter.y+Math.sin(ang)*r*0.7,
+              Math.random()*2+0.8,0,7); ctx.fill();
+    }
+  }
+  function heartPath(cx,cy,s){
+    ctx.beginPath();
+    ctx.moveTo(cx,cy+s*0.85);
+    ctx.bezierCurveTo(cx-s*1.5,cy, cx-s*0.95,cy-s*1.15, cx,cy-s*0.42);
+    ctx.bezierCurveTo(cx+s*0.95,cy-s*1.15, cx+s*1.5,cy, cx,cy+s*0.85);
+    ctx.closePath();
+  }
+  function starPath(cx,cy,s){
+    ctx.beginPath();
+    for(var i=0;i<10;i++){
+      var r=i%2?s*0.45:s, a=-Math.PI/2+i*Math.PI/5;
+      var x=cx+Math.cos(a)*r, y=cy+Math.sin(a)*r;
+      i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+    }
+    ctx.closePath();
+  }
+  function snowmanPath(cx,cy,s){
+    ctx.beginPath();
+    ctx.arc(cx,cy+s*0.55,s*0.78,0,7);
+    ctx.moveTo(cx+s*0.52,cy-s*0.42);
+    ctx.arc(cx,cy-s*0.42,s*0.52,0,7);
+  }
+  function footprint(p,ang,side){
+    ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(ang);
+    ctx.translate(0,side*9);
+    function shape(){
+      ctx.beginPath(); ctx.ellipse(0,2,5.2,9.5,0,0,7);
+      ctx.moveTo(4.6,-12.5); ctx.arc(0,-12.5,4.6,0,7);
+      for(var i=-1;i<=1;i++){ ctx.moveTo(i*4.6+1.9,-19.5); ctx.arc(i*4.6,-19.5,1.9,0,7); }
+    }
+    ctx.save(); ctx.translate(0,2.4); ctx.fillStyle='rgba(255,255,255,0.9)'; shape(); ctx.fill(); ctx.restore();
+    ctx.fillStyle='rgba(100,140,190,0.78)'; shape(); ctx.fill();
+    ctx.restore();
+  }
+  function placeStamp(p){
+    if(!onSnow(p)) return;
+    stampCenter=p; markDrawn();
+    if(tool==='heart') stampGroove(function(){ heartPath(p.x,p.y,26); });
+    else if(tool==='star') stampGroove(function(){ starPath(p.x,p.y,34); });
+    else if(tool==='snowman') stampGroove(function(){ snowmanPath(p.x,p.y,30); });
+  }
+  function markDrawn(){ if(!drawn){ drawn=true; hint.style.opacity='0'; } }
+
+  scene.addEventListener('pointerdown',function(e){
+    if(e.target.closest('#bar')||e.target.closest('#backBtn')) return;
+    if(document.body.classList.contains('finished')) return;
+    e.preventDefault();
+    var p=pos(e); drawing=true; last=p; footDist=0;
+    try{ scene.setPointerCapture(e.pointerId); }catch(err){}
+    if(tool==='foot'){ if(onSnow(p)){ footprint(p,-Math.PI/2+Math.PI/2,footSide); footSide*=-1; markDrawn(); } }
+    else if(tool==='brush'){ if(onSnow(p)){ grooveStroke(p,p,brushSize); markDrawn(); } }
+    else if(tool==='smooth'){ smoothStroke(p,p,brushSize); }
+    else placeStamp(p);
+  },{passive:false});
+  scene.addEventListener('pointermove',function(e){
+    if(!drawing) return;
+    e.preventDefault();
+    var p=pos(e);
+    if(tool==='brush'&&onSnow(p)&&onSnow(last)){ grooveStroke(last,p,brushSize); markDrawn(); }
+    else if(tool==='smooth'){ smoothStroke(last,p,brushSize); }
+    else if(tool==='foot'&&onSnow(p)){
+      footDist+=Math.hypot(p.x-last.x,p.y-last.y);
+      if(footDist>34){
+        var ang=Math.atan2(p.y-last.y,p.x-last.x)+Math.PI/2;
+        footprint(p,ang,footSide); footSide*=-1; footDist=0; markDrawn();
+      }
+    }
+    last=p;
+  },{passive:false});
+  function endDraw(){ drawing=false; last=null; }
+  scene.addEventListener('pointerup',endDraw);
+  scene.addEventListener('pointercancel',endDraw);
+  document.addEventListener('touchmove',function(e){ e.preventDefault(); },{passive:false});
+
+  // 工具栏
+  document.querySelectorAll('.tool').forEach(function(b){
+    b.addEventListener('click',function(){
+      document.querySelectorAll('.tool').forEach(function(x){x.classList.remove('on');});
+      b.classList.add('on'); tool=b.dataset.tool;
+    });
+  });
+  document.querySelectorAll('.size').forEach(function(b){
+    b.addEventListener('click',function(){
+      document.querySelectorAll('.size').forEach(function(x){x.classList.remove('on');});
+      b.classList.add('on'); brushSize=+b.dataset.size;
+      if(tool!=='brush'&&tool!=='smooth'){
+        tool='brush';
+        document.querySelectorAll('.tool').forEach(function(x){
+          x.classList.toggle('on',x.dataset.tool==='brush'); });
+      }
+    });
+  });
+  document.getElementById('clearBtn').addEventListener('click',function(){
+    ctx.clearRect(0,0,W,H); drawn=false; hint.style.opacity='1';
+  });
+
+  // 完成：飘雪 + 星光定格
+  var flakes=[], sparks=[], fxRunning=false, fxStart=0;
+  function spawnFx(){
+    flakes=[]; sparks=[];
+    for(var i=0;i<130;i++) flakes.push({
+      x:Math.random()*W, y:Math.random()*H, r:Math.random()*2.6+1,
+      vy:Math.random()*0.9+0.45, ph:Math.random()*6.28, sw:Math.random()*0.7+0.3});
+    for(var j=0;j<42;j++) sparks.push({
+      x:Math.random()*W, y:H*0.42+Math.random()*H*0.5,
+      ph:Math.random()*6.28, r:Math.random()*2.2+1.2});
+  }
+  function fxLoop(t){
+    if(!fxRunning) return;
+    fctx.clearRect(0,0,W,H);
+    flakes.forEach(function(f){
+      f.y+=f.vy; f.ph+=0.012; f.x+=Math.sin(f.ph)*f.sw;
+      if(f.y>H+6){ f.y=-6; f.x=Math.random()*W; }
+      fctx.fillStyle='rgba(255,255,255,0.92)';
+      fctx.beginPath(); fctx.arc(f.x,f.y,f.r,0,7); fctx.fill();
+    });
+    sparks.forEach(function(sp){
+      var a=0.35+0.65*Math.abs(Math.sin(t/650+sp.ph));
+      fctx.save(); fctx.translate(sp.x,sp.y); fctx.globalAlpha=a;
+      fctx.fillStyle='#ffe9a8';
+      fctx.beginPath();
+      fctx.moveTo(0,-sp.r*2.6); fctx.quadraticCurveTo(0,0,sp.r*2.6,0);
+      fctx.quadraticCurveTo(0,0,0,sp.r*2.6); fctx.quadraticCurveTo(0,0,-sp.r*2.6,0);
+      fctx.quadraticCurveTo(0,0,0,-sp.r*2.6); fctx.fill(); fctx.restore();
+    });
+    requestAnimationFrame(fxLoop);
+  }
+  document.getElementById('doneBtn').addEventListener('click',function(){
+    document.body.classList.add('finished');
+    caption.classList.add('show');
+    spawnFx(); if(!fxRunning){ fxRunning=true; requestAnimationFrame(fxLoop); }
+  });
+  document.getElementById('backBtn').addEventListener('click',function(){
+    document.body.classList.remove('finished');
+    caption.classList.remove('show');
+    fxRunning=false; fctx.clearRect(0,0,W,H);
+  });
+})();
+</script>
+</body>
+</html>
