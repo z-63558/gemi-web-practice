@@ -160,13 +160,22 @@
   #gift53{position:fixed;z-index:5;display:none;left:0;right:0;
     top:calc(env(safe-area-inset-top,0px) + 7dvh);
     padding:0 28px;text-align:center;pointer-events:none;
-    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",
-      sans-serif;
-    font-size:clamp(22px,6.2vw,34px);font-weight:800;
-    line-height:1.55;letter-spacing:.04em;color:#1e6b3a;
-    text-shadow:0 2px 0 #ffffff,2px 0 0 #ffffff,
-      -2px 0 0 #ffffff,0 -2px 0 #ffffff,
-      0 4px 14px rgba(255,255,255,.85)}
+    font-family:"Yuanti SC","PingFang SC","Hiragino Sans GB",
+      "Microsoft YaHei",sans-serif;
+    font-size:clamp(22px,6.2vw,34px);font-weight:900;
+    line-height:1.6;letter-spacing:.06em;color:#14532d;
+    background:linear-gradient(180deg,#1d7a43 0%,#14532d 55%,#0d3d21 100%);
+    -webkit-background-clip:text;background-clip:text;
+    -webkit-text-fill-color:transparent;
+    filter:drop-shadow(0 2px 0 rgba(255,248,220,.95))
+      drop-shadow(0 3px 0 rgba(201,162,39,.55))
+      drop-shadow(0 6px 14px rgba(255,255,255,.85))}
+  #gift53::before{content:"❄ ✦ ";color:#c9a227;
+    -webkit-text-fill-color:#c9a227;font-size:.72em;
+    vertical-align:.18em;text-shadow:0 1px 6px rgba(255,255,255,.9)}
+  #gift53::after{content:" ✦ ❄";color:#c0392b;
+    -webkit-text-fill-color:#c0392b;font-size:.72em;
+    vertical-align:.18em;text-shadow:0 1px 6px rgba(255,255,255,.9)}
   body.surprise52 #gift53{display:block}
   .clover53{position:fixed;z-index:4;display:none;
     pointer-events:none;opacity:.9;
@@ -430,7 +439,7 @@
 <div id="surprise52"></div>
 <canvas id="snow53"></canvas>
 <canvas id="confetti57"></canvas>
-<div id="gift53">恭喜你仲佳怡，你完成了挑战，你的圣诞礼物惊喜已放在：</div>
+<div id="gift53">恭喜你完成了挑战，圣诞快乐仲佳怡，你的圣诞礼物已放在：</div>
 <div id="cloverFlash66"></div>
 <div id="giftBox66" role="button" aria-label="点一下拆开礼物盒"><div class="glow66"></div><div class="box66"></div><div class="lid66"></div><div class="bow66"></div></div>
 <div id="musicBox51"><button id="music50" type="button" aria-label="音乐开关" aria-pressed="false">🎵</button><div class="lab">音量</div><div class="vwrap51"><input id="volume51" type="range" min="0" max="100" step="1" value="80" aria-label="音乐音量"></div></div>
