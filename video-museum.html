@@ -97,23 +97,29 @@ function play(item, btn){
   playerBox.style.display = 'block';
   nowPlaying.textContent = '▶ ' + item.cat + ' · ' + item.title;
   const srcs = sources(item);
-  let idx = 0;
-  statusEl.textContent = '加载中…（线路 ' + (idx+1) + '）';
-  player.onerror = function(){
+  let idx = 0, timer = null, done = false;
+  function tryNext(){
+    if (done) return;
     idx++;
     if (idx < srcs.length) {
       statusEl.textContent = '线路 ' + idx + ' 不行，换线路 ' + (idx+1) + '…';
-      player.src = srcs[idx];
-      player.load();
-      player.play().catch(function(){});
+      load();
     } else {
+      done = true;
       statusEl.innerHTML = '两条线路都播不出来，可能是网络问题。可以去 <a href="https://rxinnotrstar.github.io/Rxinns-video-museum/" target="_blank" rel="noopener">原视频博物馆站</a> 看，或用下载版 zip。';
     }
-  };
-  player.oncanplay = function(){ statusEl.textContent = '能播了，点播放键（或已自动播放）。'; };
-  player.src = srcs[0];
-  player.load();
-  player.play().catch(function(){ statusEl.textContent = '加载中…好了点播放键。'; });
+  }
+  function load(){
+    statusEl.textContent = '加载中…（线路 ' + (idx+1) + '）';
+    clearTimeout(timer);
+    timer = setTimeout(function(){ if (player.readyState < 3) tryNext(); }, 8000);
+    player.src = srcs[idx];
+    player.load();
+    player.play().catch(function(){});
+  }
+  player.onerror = tryNext;
+  player.oncanplay = function(){ done = true; clearTimeout(timer); statusEl.textContent = '能播了，点播放键（或已自动播放）。'; };
+  load();
   window.scrollTo({top: 0, behavior: 'smooth'});
 }
 
