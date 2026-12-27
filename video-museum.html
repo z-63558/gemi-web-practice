@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>人类珍贵记忆库</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; background:#111; color:#eee; }
+  header { padding:18px 16px 10px; }
+  h1 { margin:0 0 6px; font-size:26px; }
+  .sub { color:#aaa; font-size:13px; line-height:1.6; }
+  .sub a { color:#7ab8ff; }
+  .warn { color:#ffb86b; }
+  #playerBox { position:sticky; top:0; z-index:10; background:#000; display:none; }
+  #playerBox video { width:100%; max-height:56vh; display:block; background:#000; }
+  #nowPlaying { padding:8px 16px; font-size:14px; background:#1b1b1b; }
+  #status { padding:0 16px 8px; font-size:12px; color:#999; background:#1b1b1b; }
+  #status a { color:#7ab8ff; }
+  .tools { padding:10px 16px 4px; position:sticky; top:0; background:#111; z-index:5; }
+  #search { width:100%; padding:11px 14px; border-radius:10px; border:1px solid #333; background:#1d1d1d; color:#eee; font-size:16px; }
+  .chips { display:flex; gap:8px; overflow-x:auto; padding:10px 0 6px; scrollbar-width:none; }
+  .chips::-webkit-scrollbar { display:none; }
+  .chip { flex:0 0 auto; padding:7px 14px; border-radius:999px; border:1px solid #333; background:#1d1d1d; color:#ccc; font-size:14px; }
+  .chip.on { background:#e8e8e8; color:#111; border-color:#e8e8e8; font-weight:600; }
+  section { padding:6px 16px 10px; }
+  h2 { font-size:18px; margin:16px 0 8px; }
+  h2 .cnt { color:#888; font-size:13px; font-weight:400; }
+  .item { display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%;
+          text-align:left; padding:13px 14px; margin:0 0 8px; border:1px solid #2a2a2a; border-radius:12px;
+          background:#1a1a1a; color:#eee; font-size:15px; line-height:1.45; }
+  .item:active { background:#262626; }
+  .item.playing { border-color:#7ab8ff; }
+  .meta { flex:0 0 auto; color:#888; font-size:12px; text-align:right; }
+  .tag { display:inline-block; padding:1px 7px; border-radius:999px; font-size:11px; margin-top:3px; }
+  .tag.dl { background:#4a3200; color:#ffb86b; }
+  .reason { display:block; color:#999; font-size:12px; margin-top:2px; }
+  footer { padding:18px 16px 40px; color:#777; font-size:12px; line-height:1.7; }
+  footer a { color:#7ab8ff; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>人类珍贵记忆库</h1>
+  <div class="sub">
+    东北往事 · 老八 · 胜哥 · 川虎二龙 · 创价学会<br>
+    在线可播 <b>69</b> 个，点标题直接看；另有 <b>17</b> 个网页播不了（标了「需下载版」），在下载版 zip 里已转成 mp4。<br>
+    <span class="warn">提醒：里面有些视频比较刺激，光敏性癫痫或心脏病的人不要点。</span><br>
+    来源：<a href="https://github.com/RxinnotRstar/Rxinns-video-museum" target="_blank" rel="noopener">GitHub 仓库 RxinnotRstar/Rxinns-video-museum</a>
+  </div>
+</header>
+
+<div id="playerBox">
+  <video id="player" controls playsinline webkit-playsinline preload="auto"></video>
+  <div id="nowPlaying"></div>
+  <div id="status"></div>
+</div>
+
+<div class="tools">
+  <input id="search" type="search" placeholder="搜视频名字，比如：虎哥 / 老八 / P30">
+  <div class="chips" id="chips"></div>
+</div>
+
+<main id="list"></main>
+
+<footer>
+  播放走 jsDelivr / raw.githubusercontent.com 从原仓库直连，本页不存视频文件。<br>
+  播不出来时可以去<a href="https://rxinnotrstar.github.io/Rxinns-video-museum/" target="_blank" rel="noopener">原视频博物馆站</a>看，或用下载版 zip 离线看。
+</footer>
+
+<script>
+const ITEMS = [{"cat": "东北往事", "title": "东北往事50分钟合集", "path": "东北往事/50分钟合集/东北往事合集.7z.001", "size": 103809024, "online": false, "reason": "合集包，需下载版 zip 里已解压成 mp4"}, {"cat": "东北往事", "title": "唐老鸭吊着虎哥要双击", "path": "东北往事/虎哥/唐老鸭吊着虎哥要双击.mp4", "size": 1108688, "online": true, "reason": ""}, {"cat": "东北往事", "title": "猛虎过江", "path": "东北往事/虎哥/猛虎过江.mp4", "size": 4393448, "online": true, "reason": ""}, {"cat": "东北往事", "title": "虎哥冰浴", "path": "东北往事/虎哥/虎哥冰浴.mp4", "size": 765449, "online": true, "reason": ""}, {"cat": "东北往事", "title": "虎哥吃滋花", "path": "东北往事/虎哥/虎哥吃滋花.mp4", "size": 2431807, "online": true, "reason": ""}, {"cat": "东北往事", "title": "虎哥嗦奶", "path": "东北往事/虎哥/虎哥嗦奶.mp4", "size": 3127270, "online": true, "reason": ""}, {"cat": "东北往事", "title": "虎哥打穿自己手肘皮肤", "path": "东北往事/虎哥/虎哥打穿自己手肘皮肤.mp4", "size": 3577321, "online": true, "reason": ""}, {"cat": "东北往事", "title": "虎哥搭讪", "path": "东北往事/虎哥/虎哥搭讪.mp4", "size": 1745465, "online": true, "reason": ""}, {"cat": "东北往事", "title": "虎哥炸厕所", "path": "东北往事/虎哥/虎哥炸厕所.mp4", "size": 3497762, "online": true, "reason": ""}, {"cat": "东北往事", "title": "虎哥炸档", "path": "东北往事/虎哥/虎哥炸档.mp4", "size": 913682, "online": true, "reason": ""}, {"cat": "东北往事", "title": "虎哥炸自己", "path": "东北往事/虎哥/虎哥炸自己.mp4", "size": 1637247, "online": true, "reason": ""}, {"cat": "东北往事", "title": "虎哥给自己埋了", "path": "东北往事/虎哥/虎哥给自己埋了.mp4", "size": 1961574, "online": true, "reason": ""}, {"cat": "东北往事", "title": "虎哥网吧关机", "path": "东北往事/虎哥/虎哥网吧关机.mp4", "size": 3569668, "online": true, "reason": ""}, {"cat": "东北往事", "title": "虎哥被车吊着脖子拖走", "path": "东北往事/虎哥/虎哥被车吊着脖子拖走.mp4", "size": 1495545, "online": true, "reason": ""}, {"cat": "东北往事", "title": "虎哥踢馆", "path": "东北往事/虎哥/虎哥踢馆.mp4", "size": 2779185, "online": true, "reason": ""}, {"cat": "东北往事", "title": "虎哥震天雷崩屁股", "path": "东北往事/虎哥/虎哥震天雷崩屁股.mp4", "size": 1311377, "online": true, "reason": ""}, {"cat": "东北往事", "title": "虎哥鞭炮崩天灵盖", "path": "东北往事/虎哥/虎哥鞭炮崩天灵盖.mp4", "size": 2831926, "online": true, "reason": ""}, {"cat": "东北往事", "title": "虎哥风油精洗澡", "path": "东北往事/虎哥/虎哥风油精洗澡.mp4", "size": 2413465, "online": true, "reason": ""}, {"cat": "东北往事", "title": "虎哥鸡飞蛋打", "path": "东北往事/虎哥/虎哥鸡飞蛋打.mp4", "size": 1511496, "online": true, "reason": ""}, {"cat": "老八", "title": "老八口爆牛欢喜", "path": "老八吃屎/老八口爆牛欢喜.mp4", "size": 1222759, "online": true, "reason": ""}, {"cat": "老八", "title": "老八吃扒鸭屁股", "path": "老八吃屎/老八吃扒鸭屁股.mp4", "size": 9832777, "online": true, "reason": ""}, {"cat": "老八", "title": "老八第一次吃粑粑", "path": "老八吃屎/老八第一次吃粑粑.mp4", "size": 1003671, "online": true, "reason": ""}, {"cat": "老八", "title": "老八第三次吃粑粑", "path": "老八吃屎/老八第三次吃粑粑.mp4", "size": 1459574, "online": true, "reason": ""}, {"cat": "老八", "title": "老八第二次吃粑粑", "path": "老八吃屎/老八第二次吃粑粑.mp4", "size": 1344057, "online": true, "reason": ""}, {"cat": "老八", "title": "老八鞭炮炸裤裆", "path": "老八吃屎/老八鞭炮炸裤裆.mp4", "size": 925263, "online": true, "reason": ""}, {"cat": "胜哥", "title": "01 生吃狗爪", "path": "胜哥（狗胜）/01 生吃狗爪.mp4", "size": 4395430, "online": true, "reason": ""}, {"cat": "胜哥", "title": "02 吃死猪眼", "path": "胜哥（狗胜）/02 吃死猪眼.mp4", "size": 2216213, "online": true, "reason": ""}, {"cat": "胜哥", "title": "03 吃活蛇", "path": "胜哥（狗胜）/03 吃活蛇.mp4", "size": 10255541, "online": true, "reason": ""}, {"cat": "胜哥", "title": "04 吃活鸽子", "path": "胜哥（狗胜）/04 吃活鸽子.mp4", "size": 361372, "online": true, "reason": ""}, {"cat": "胜哥", "title": "05 吃活鸽子×2", "path": "胜哥（狗胜）/05 吃活鸽子×2.mp4", "size": 1820474, "online": true, "reason": ""}, {"cat": "胜哥", "title": "06 活吃麻雀", "path": "胜哥（狗胜）/06 活吃麻雀.mp4", "size": 1178616, "online": true, "reason": ""}, {"cat": "胜哥", "title": "07 吃活喜鹊", "path": "胜哥（狗胜）/07 吃活喜鹊.mp4", "size": 3811884, "online": true, "reason": ""}, {"cat": "胜哥", "title": "08 吃活清道夫", "path": "胜哥（狗胜）/08 吃活清道夫.mp4", "size": 3842237, "online": true, "reason": ""}, {"cat": "胜哥", "title": "09 吃姜与老干妈（无聊，我要看血流成河）", "path": "胜哥（狗胜）/09 吃姜与老干妈（无聊，我要看血流成河）.mp4", "size": 783910, "online": true, "reason": ""}, {"cat": "胜哥", "title": "10 吃鲱鱼罐头", "path": "胜哥（狗胜）/10 吃鲱鱼罐头.mp4", "size": 5064594, "online": true, "reason": ""}, {"cat": "胜哥", "title": "11 吃生猪心", "path": "胜哥（狗胜）/11 吃生猪心.mp4", "size": 3292457, "online": true, "reason": ""}, {"cat": "胜哥", "title": "12 吃小老鼠", "path": "胜哥（狗胜）/12 吃小老鼠.mp4", "size": 2087182, "online": true, "reason": ""}, {"cat": "胜哥", "title": "13 吃生肉串", "path": "胜哥（狗胜）/13 吃生肉串.mp4", "size": 3418193, "online": true, "reason": ""}, {"cat": "胜哥", "title": "14 吃生泥鳅", "path": "胜哥（狗胜）/14 吃生泥鳅.mp4", "size": 3919911, "online": true, "reason": ""}, {"cat": "胜哥", "title": "吃死猪肉，死猪内脏，喝猪血，喝尿", "path": "胜哥（狗胜）/吃死猪肉，死猪内脏，喝猪血，喝尿.mp4", "size": 11628823, "online": true, "reason": ""}, {"cat": "胜哥", "title": "吃活蛇", "path": "胜哥（狗胜）/吃活蛇.mp4", "size": 31395940, "online": true, "reason": ""}, {"cat": "胜哥", "title": "合集-仙人掌塞裤裆，吃老鼠、面包虫、四脚蛇、清道夫、仙人掌、生鱼、生猫、生鸡", "path": "胜哥（狗胜）/合集-仙人掌塞裤裆，吃老鼠、面包虫、四脚蛇、清道夫、仙人掌、生鱼、生猫、生鸡.mp4", "size": 24792322, "online": true, "reason": ""}, {"cat": "胜哥", "title": "喝敌敌畏", "path": "胜哥（狗胜）/喝敌敌畏.mp4", "size": 14281064, "online": true, "reason": ""}, {"cat": "胜哥", "title": "旋风哥拿刀威胁", "path": "胜哥（狗胜）/旋风哥拿刀威胁.mp4", "size": 10947115, "online": true, "reason": ""}, {"cat": "川虎二龙", "title": "我们国家是文明古国", "path": "川虎二龙/我们国家是文明古国.MP4", "size": 14878250, "online": true, "reason": ""}, {"cat": "川虎二龙", "title": "我要日死你的妈", "path": "川虎二龙/我要日死你的妈.MP4", "size": 36571921, "online": true, "reason": ""}, {"cat": "川虎二龙", "title": "我要日死你的妈_精选集", "path": "川虎二龙/我要日死你的妈_精选集.MP4", "size": 16661553, "online": true, "reason": ""}, {"cat": "川虎二龙", "title": "拼多多买到生香蕉", "path": "川虎二龙/拼多多买到生香蕉.MP4", "size": 14568367, "online": true, "reason": ""}, {"cat": "川虎二龙", "title": "跳捣蒜舞", "path": "川虎二龙/跳捣蒜舞.MP4", "size": 3286200, "online": true, "reason": ""}, {"cat": "创价学会", "title": "av10492 p1 死了", "path": "创价学会、精神污染相关/AV10492/av10492 p1 死了.mp4", "size": 4874024, "online": true, "reason": ""}, {"cat": "创价学会", "title": "av10492 p2 较猎奇", "path": "创价学会、精神污染相关/AV10492/av10492 p2 较猎奇.mp4", "size": 2482797, "online": true, "reason": ""}, {"cat": "创价学会", "title": "av10492 p3 全员猎奇", "path": "创价学会、精神污染相关/AV10492/av10492 p3 全员猎奇.mp4", "size": 2093030, "online": true, "reason": ""}, {"cat": "创价学会", "title": "av10492 p4 惊悚式猎奇", "path": "创价学会、精神污染相关/AV10492/av10492 p4 惊悚式猎奇.mp4", "size": 2132684, "online": true, "reason": ""}, {"cat": "创价学会", "title": "av10492 p4（旧版）", "path": "创价学会、精神污染相关/AV10492/av10492 p4（旧版）.mp4", "size": 667120, "online": true, "reason": ""}, {"cat": "创价学会", "title": "av10492 p5 轻度精神猎奇", "path": "创价学会、精神污染相关/AV10492/av10492 p5 轻度精神猎奇.mp4", "size": 2393459, "online": true, "reason": ""}, {"cat": "创价学会", "title": "av10492 p6 看完毛骨悚然的猎奇", "path": "创价学会、精神污染相关/AV10492/av10492 p6 看完毛骨悚然的猎奇.mp4", "size": 3977150, "online": true, "reason": ""}, {"cat": "创价学会", "title": "av10492 p7 给人留下阴影的惊悚式猎奇", "path": "创价学会、精神污染相关/AV10492/av10492 p7 给人留下阴影的惊悚式猎奇.mp4", "size": 4190118, "online": true, "reason": ""}, {"cat": "创价学会", "title": "av10492 p8 令人反感，无法接受的终极猎奇", "path": "创价学会、精神污染相关/AV10492/av10492 p8 令人反感，无法接受的终极猎奇.mp4", "size": 4284473, "online": true, "reason": ""}, {"cat": "创价学会", "title": "av10388 武器A", "path": "创价学会、精神污染相关/av10388 武器A.mp4", "size": 4559429, "online": true, "reason": ""}, {"cat": "创价学会", "title": "av11425", "path": "创价学会、精神污染相关/av11425.mp4", "size": 3823511, "online": true, "reason": ""}, {"cat": "创价学会", "title": "av88888", "path": "创价学会、精神污染相关/av88888.mp4", "size": 13812673, "online": true, "reason": ""}, {"cat": "创价学会", "title": "sm666", "path": "创价学会、精神污染相关/sm666.mp4", "size": 22471968, "online": true, "reason": ""}, {"cat": "创价学会", "title": "P0扫墓式猎奇", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P0扫墓式猎奇.mp4", "size": 8771722, "online": true, "reason": ""}, {"cat": "创价学会", "title": "P11武器A(hrhr)", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P11武器A(hrhr).mp4", "size": 3890932, "online": true, "reason": ""}, {"cat": "创价学会", "title": "P12金属HRHR", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P12金属HRHR.mp4", "size": 1596284, "online": true, "reason": ""}, {"cat": "创价学会", "title": "P13噔噔咚！令人心肺停止の猎奇", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P13噔噔咚！令人心肺停止の猎奇.flv", "size": 13633990, "online": false, "reason": "原格式 flv，网页播不了，需下载版 zip 里已转 mp4"}, {"cat": "创价学会", "title": "P14这个月的高精名单", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P14这个月的高精名单.flv", "size": 3688422, "online": false, "reason": "原格式 flv，网页播不了，需下载版 zip 里已转 mp4"}, {"cat": "创价学会", "title": "P15刷牙式猎奇（rb）", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P15刷牙式猎奇（rb）.mp4", "size": 1762768, "online": false, "reason": "旧编码，iPhone 网页播不了，需下载版 zip 里已转好"}, {"cat": "创价学会", "title": "P16 rz0721式猎奇", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P16 rz0721式猎奇.flv", "size": 13595822, "online": false, "reason": "原格式 flv，网页播不了，需下载版 zip 里已转 mp4"}, {"cat": "创价学会", "title": "P17久本薯条", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P17久本薯条.flv", "size": 2801183, "online": false, "reason": "原格式 flv，网页播不了，需下载版 zip 里已转 mp4"}, {"cat": "创价学会", "title": "P18背后灵薯条", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P18背后灵薯条.mp4", "size": 3675067, "online": false, "reason": "旧编码，iPhone 网页播不了，需下载版 zip 里已转好"}, {"cat": "创价学会", "title": "P19化物语猎奇", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P19化物语猎奇.7z.001", "size": 103809024, "online": false, "reason": "合集包，需下载版 zip 里已解压成 mp4"}, {"cat": "创价学会", "title": "P20教主の客串", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P20教主の客串.flv", "size": 4579156, "online": false, "reason": "原格式 flv，网页播不了，需下载版 zip 里已转 mp4"}, {"cat": "创价学会", "title": "P21危险の久本", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P21危险の久本.flv", "size": 6988808, "online": false, "reason": "原格式 flv，网页播不了，需下载版 zip 里已转 mp4"}, {"cat": "创价学会", "title": "P22里世界の久本", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P22里世界の久本.flv", "size": 5059132, "online": false, "reason": "原格式 flv，网页播不了，需下载版 zip 里已转 mp4"}, {"cat": "创价学会", "title": "P23hrhrの鉴赏式猎奇 オチョブリ", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P23hrhrの鉴赏式猎奇 オチョブリ.mp4", "size": 3859734, "online": true, "reason": ""}, {"cat": "创价学会", "title": "P24慎入！密集式猎奇", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P24慎入！密集式猎奇.flv", "size": 7913173, "online": false, "reason": "原格式 flv，网页播不了，需下载版 zip 里已转 mp4"}, {"cat": "创价学会", "title": "P25慎入！A风猎奇...牛の久本虫（模糊版）", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P25慎入！A风猎奇...牛の久本虫（模糊版）.flv", "size": 6175651, "online": false, "reason": "原格式 flv，网页播不了，需下载版 zip 里已转 mp4"}, {"cat": "创价学会", "title": "P27妖怪人間", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P27妖怪人間.flv", "size": 4849697, "online": false, "reason": "原格式 flv，网页播不了，需下载版 zip 里已转 mp4"}, {"cat": "创价学会", "title": "P28手绘式猎奇...高精镇", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P28手绘式猎奇...高精镇.flv", "size": 10278262, "online": false, "reason": "原格式 flv，网页播不了，需下载版 zip 里已转 mp4"}, {"cat": "创价学会", "title": "P29令人精神崩溃的幻听式猎奇...武器∞", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P29令人精神崩溃的幻听式猎奇...武器∞.mp4", "size": 20303258, "online": true, "reason": ""}, {"cat": "创价学会", "title": "P30最终关 久本の不安鉴赏（原版）", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P30最终关 久本の不安鉴赏（原版）.flv", "size": 70899699, "online": false, "reason": "原格式 flv，网页播不了，需下载版 zip 里已转 mp4"}, {"cat": "创价学会", "title": "P31不安の高等精神病旗帜", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P31不安の高等精神病旗帜.mp4", "size": 7519207, "online": true, "reason": ""}, {"cat": "创价学会", "title": "P8miku葱 ミクネギ", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P8miku葱 ミクネギ.mp4", "size": 9001085, "online": true, "reason": ""}, {"cat": "创价学会", "title": "P9伪终生难忘的洗脑式猎奇", "path": "创价学会、精神污染相关/创价学会 只补充P0、P8至P31/P9伪终生难忘的洗脑式猎奇.flv", "size": 21552801, "online": false, "reason": "原格式 flv，网页播不了，需下载版 zip 里已转 mp4"}, {"cat": "创价学会", "title": "刷牙式猎奇", "path": "创价学会、精神污染相关/刷牙式猎奇.mp4", "size": 604017, "online": true, "reason": ""}];
+const CATS = ["全部","东北往事","老八","胜哥","川虎二龙","创价学会"];
+let curCat = "全部", curBtn = null;
+
+const listEl = document.getElementById('list');
+const chipsEl = document.getElementById('chips');
+const playerBox = document.getElementById('playerBox');
+const player = document.getElementById('player');
+const nowPlaying = document.getElementById('nowPlaying');
+const statusEl = document.getElementById('status');
+
+function fmtSize(n){ return (n/1048576).toFixed(1) + 'MB'; }
+function encPath(p){ return p.split('/').map(encodeURIComponent).join('/'); }
+function sources(item){
+  const e = encPath(item.path);
+  const jsd = 'https://cdn.jsdelivr.net/gh/RxinnotRstar/Rxinns-video-museum@main/' + e;
+  const raw = 'https://raw.githubusercontent.com/RxinnotRstar/Rxinns-video-museum/main/' + e;
+  // jsDelivr 不服务 >20MB 的文件，大文件直接走 raw
+  return item.size > 20*1024*1024 ? [raw, jsd] : [jsd, raw];
+}
+
+function play(item, btn){
+  if (curBtn) curBtn.classList.remove('playing');
+  curBtn = btn; btn.classList.add('playing');
+  playerBox.style.display = 'block';
+  nowPlaying.textContent = '▶ ' + item.cat + ' · ' + item.title;
+  const srcs = sources(item);
+  let idx = 0;
+  statusEl.textContent = '加载中…（线路 ' + (idx+1) + '）';
+  player.onerror = function(){
+    idx++;
+    if (idx < srcs.length) {
+      statusEl.textContent = '线路 ' + idx + ' 不行，换线路 ' + (idx+1) + '…';
+      player.src = srcs[idx];
+      player.load();
+      player.play().catch(function(){});
+    } else {
+      statusEl.innerHTML = '两条线路都播不出来，可能是网络问题。可以去 <a href="https://rxinnotrstar.github.io/Rxinns-video-museum/" target="_blank" rel="noopener">原视频博物馆站</a> 看，或用下载版 zip。';
+    }
+  };
+  player.oncanplay = function(){ statusEl.textContent = '能播了，点播放键（或已自动播放）。'; };
+  player.src = srcs[0];
+  player.load();
+  player.play().catch(function(){ statusEl.textContent = '加载中…好了点播放键。'; });
+  window.scrollTo({top: 0, behavior: 'smooth'});
+}
+
+function render(){
+  const q = document.getElementById('search').value.trim().toLowerCase();
+  listEl.innerHTML = '';
+  CATS.slice(1).forEach(function(cat){
+    if (curCat !== '全部' && curCat !== cat) return;
+    const sub = ITEMS.filter(i => i.cat === cat && (!q || i.title.toLowerCase().includes(q)));
+    if (!sub.length) return;
+    const sec = document.createElement('section');
+    const h = document.createElement('h2');
+    h.innerHTML = cat + ' <span class="cnt">' + sub.length + ' 个</span>';
+    sec.appendChild(h);
+    sub.forEach(function(item){
+      const b = document.createElement('button');
+      b.className = 'item';
+      const left = document.createElement('span');
+      left.textContent = (item.online ? '▶ ' : '') + item.title;
+      if (!item.online) {
+        const r = document.createElement('span');
+        r.className = 'reason'; r.textContent = item.reason;
+        left.appendChild(r);
+      }
+      const meta = document.createElement('span');
+      meta.className = 'meta';
+      meta.textContent = fmtSize(item.size);
+      if (!item.online) {
+        const t = document.createElement('span');
+        t.className = 'tag dl'; t.textContent = '需下载版';
+        meta.appendChild(document.createElement('br'));
+        meta.appendChild(t);
+      }
+      b.appendChild(left); b.appendChild(meta);
+      if (item.online) b.onclick = function(){ play(item, b); };
+      else b.onclick = function(){
+        playerBox.style.display = 'block';
+        nowPlaying.textContent = item.cat + ' · ' + item.title;
+        statusEl.textContent = '这个在线播不了：' + item.reason + '。';
+        window.scrollTo({top: 0, behavior: 'smooth'});
+      };
+      sec.appendChild(b);
+    });
+    listEl.appendChild(sec);
+  });
+  if (!listEl.children.length) listEl.innerHTML = '<section>没搜到，换个名字试试。</section>';
+}
+
+CATS.forEach(function(cat){
+  const c = document.createElement('button');
+  c.className = 'chip' + (cat === curCat ? ' on' : '');
+  c.textContent = cat;
+  c.onclick = function(){
+    curCat = cat;
+    document.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x.textContent === cat));
+    render();
+  };
+  chipsEl.appendChild(c);
+});
+document.getElementById('search').addEventListener('input', render);
+render();
+</script>
+</body>
+</html>
